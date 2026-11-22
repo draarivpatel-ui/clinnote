@@ -183,9 +183,13 @@
             <h3 class="panel-heading">Source note</h3>
             <div class="source-panel-tools">
               <span id="provenance-summary" class="provenance-summary tabular-nums">0 spans</span>
-              <span class="audit-export-group" role="group" aria-label="Download the audit trail">
+              <span class="audit-export-group" role="group" aria-label="Download the audit trail and share the case">
                 <button type="button" id="audit-export-json-btn" class="btn-secondary">JSON audit</button>
                 <button type="button" id="audit-export-csv-btn" class="btn-secondary">CSV audit</button>
+                <button type="button" id="signed-export-json-btn" class="btn-secondary">Signed JSON</button>
+                <button type="button" id="signed-export-csv-btn" class="btn-secondary">Signed CSV</button>
+                <button type="button" id="signed-export-md-btn" class="btn-secondary">Signed MD</button>
+                <button type="button" id="copy-case-link-btn" class="btn-secondary">Copy case link</button>
               </span>
             </div>
           </div>
@@ -235,6 +239,23 @@
             <div id="claim-audit-text" class="claim-audit-text" hidden></div>
             <p id="claim-check-summary" class="claim-check-summary"></p>
             <ul id="claim-check-list" class="claim-check-list" data-filter="all"></ul>
+            <div id="safety-scorecard" class="safety-scorecard" hidden>
+              <div class="safety-band-row" id="safety-band-row" role="group" aria-label="Safety scorecard bands"></div>
+              <p id="safety-scorecard-note" class="safety-scorecard-note"></p>
+            </div>
+            <ul id="med-safety-list" class="med-safety-list" data-filter="all" hidden></ul>
+          </div>
+
+          <div class="selftest-block" id="selftest-block">
+            <div class="claim-check-head">
+              <h4 class="subtable-heading">Deterministic self-tests</h4>
+              <button type="button" id="run-selftests-btn" class="btn-secondary" aria-expanded="false" aria-controls="selftest-drawer">Run self-tests</button>
+            </div>
+            <div id="selftest-drawer" class="selftest-drawer" hidden>
+              <p id="selftest-summary" class="selftest-summary tabular-nums"></p>
+              <ul id="selftest-list" class="selftest-list"></ul>
+              <p class="selftest-note">Every check executes the same engine that runs this page on a planted case: FIPS 180-4 SHA-256 known-answer vectors, a 1000x mcg-to-mg flip, decimal-shift doses, frequency and laterality flips, allergy and vital-sign omissions, ConText negation scope, CSV-injection escaping, signed-audit tamper detection, bookmark round-trips, and the shipped cases staying hazard-free.</p>
+            </div>
           </div>
 
           <div class="lexicon-table-wrap">

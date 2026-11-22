@@ -31,6 +31,7 @@ const repoRoot = path.resolve(__dirname, '..');
 const indexHtml = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
 const engineJs = fs.readFileSync(path.join(repoRoot, 'js/clinnote-engine.js'), 'utf8');
 const evalJs = fs.readFileSync(path.join(repoRoot, 'js/evaluation.js'), 'utf8');
+const medSafetyJs = fs.readFileSync(path.join(repoRoot, 'js/med-safety.js'), 'utf8');
 const appJs = fs.readFileSync(path.join(repoRoot, 'js/app.js'), 'utf8');
 
 const neg = (text, term) => {
@@ -350,7 +351,7 @@ function bootApp() {
   const strip = (src) => src
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
     .replace(/^export\s+/gm, '');
-  vm.runInContext(`${strip(engineJs)}\n${strip(evalJs)}\n${strip(appJs)}`, context, { filename: 'clinnote-composed.js' });
+  vm.runInContext(`${strip(engineJs)}\n${strip(evalJs)}\n${strip(medSafetyJs)}\n${strip(appJs)}`, context, { filename: 'clinnote-composed.js' });
   return { doc, context };
 }
 

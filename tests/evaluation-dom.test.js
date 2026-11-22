@@ -21,6 +21,7 @@ const stylesCss = fs.readFileSync(path.join(repoRoot, 'styles.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(repoRoot, 'js/app.js'), 'utf8');
 const evalJs = fs.readFileSync(path.join(repoRoot, 'js/evaluation.js'), 'utf8');
 const engineJs = fs.readFileSync(path.join(repoRoot, 'js/clinnote-engine.js'), 'utf8');
+const medSafetyJs = fs.readFileSync(path.join(repoRoot, 'js/med-safety.js'), 'utf8');
 
 function parseStaticIds(html) {
   return new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
@@ -204,7 +205,7 @@ function bootApp() {
   const strip = (src) => src
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
     .replace(/^export\s+/gm, '');
-  const composed = `${strip(engineJs)}\n${strip(evalJs)}\n${strip(appJs)}`;
+  const composed = `${strip(engineJs)}\n${strip(evalJs)}\n${strip(medSafetyJs)}\n${strip(appJs)}`;
   vm.runInContext(composed, context, { filename: 'clinnote-composed.js' });
   return { doc, context };
 }

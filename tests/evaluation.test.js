@@ -163,7 +163,7 @@ test('Eval 11: readability runs on all four scenarios in both languages with no 
     assert.equal(row.renderedText, view.plainPatientParagraph);
   }
   assert.equal(r.meanGradeAfter, 13.73);
-  assert.equal(r.meanGradeDrop, 0.1);
+  assert.equal(r.meanGradeDrop, 0.04);
 });
 
 test('Eval 12: latency is deterministic under a caller-supplied clock', () => {
@@ -204,7 +204,7 @@ test('Eval 14: full report is pure, stable, and carries verified headline metric
   assert.equal(a.metrics.triageAccuracy, 1);
   assert.equal(a.metrics.combinedBrier, 0.0007);
   assert.equal(a.metrics.meanGradeAfter, 13.73);
-  assert.equal(a.metrics.meanGradeDrop, 0.1);
+  assert.equal(a.metrics.meanGradeDrop, 0.04);
   assert.equal(a.corpus.termCases, 10);
   assert.equal(a.corpus.lexiconEntries, CLINICAL_LEXICON.length);
   assert.equal(a.corpus.otcAddons, OTC_ADDONS.length);

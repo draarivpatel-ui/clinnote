@@ -1516,7 +1516,7 @@ export const CLINICAL_SCENARIOS = [
     patientContextEn: 'Post-operative day 2 total knee replacement on DVT prophylaxis and multimodal analgesia',
     patientContextEs: 'Dia 2 postoperatorio de reemplazo total de rodilla con profilaxis anticoagulante',
     rawClinicalNote:
-      'Post-op total knee arthroplasty DVT prophylaxis and analgesia protocol. Administer Apixaban 2.5 mg PO BID q12h for venous thromboembolism anticoagulation prophylaxis. Administer two immediate-release Acetaminophen 325 mg tablets (650 mg total) PO q6h PRN pain and Oxycodone 5 mg PO q6h PRN severe pain. OTC NSAIDs (Ibuprofen, Naproxen, Aspirin) are strictly contraindicated alongside Apixaban due to major hemorrhage risk. Monitor closely for melena, hemoptysis, or refractory epistaxis.',
+      'Post-op total knee arthroplasty DVT prophylaxis and analgesia protocol. Administer Apixaban 2.5 mg PO BID q12h for venous thromboembolism anticoagulation prophylaxis. Administer two immediate-release Acetaminophen 325 mg tablets (650 mg total) PO q6h PRN pain, not to exceed 3,000 mg of Acetaminophen in 24 hours, and Oxycodone 5 mg PO q6h PRN severe pain. OTC NSAIDs (Ibuprofen, Naproxen, Aspirin) are strictly contraindicated alongside Apixaban due to major hemorrhage risk. Monitor closely for melena, hemoptysis, or refractory epistaxis.',
     curatedPlainEn:
       'You are recovering from knee joint replacement surgery. Take Apixaban 2.5 mg by mouth twice a day (morning and evening) every 12 hours as blood-thinning treatment to prevent clots. Take two immediate-release Acetaminophen 325 mg tablets (650 mg total) by mouth at least 6 hours apart only as needed for mild-to-moderate pain. Do not exceed 3,000 mg in 24 hours. Take Oxycodone 5 mg by mouth every 6 hours only as needed for severe pain. Over-the-counter NSAID pain relievers (Ibuprofen, Naproxen, Aspirin) are unsafe to combine or use with Apixaban because they can cause dangerous stomach or surgical bleeding. Go to the Emergency Department immediately for dark tarry stools caused by stomach bleeding, coughing up blood, or a nosebleed that does not stop easily.',
     curatedPlainEs:
@@ -2642,7 +2642,7 @@ export function hasNegation(text) {
 const DOSAGE_REGEX = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(mg|mcg|g|mL|ml|units?|IU|mmol|meq|mEq|%|puffs?|tablets?|mL\/min\/1\.73m2|mEq\/L|mmHg|mIU\/L|g\/dL|K\/uL|breaths\/min|mg\/dL)\b/gi;
 
 function parseDosageNumber(raw) {
-  return Number(String(raw).replace(/,/g, ''));
+  return Number(String(raw).split('/')[0].replace(/,/g, ''));
 }
 
 export function parseDosages(text) {
@@ -2693,7 +2693,7 @@ export function detectDosageMismatches(sourceText, claimedText) {
 // --- Claim verification ---
 const CLAIM_DOSE_REGEX = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(mg|mcg|g|mL|ml|units?|IU|mmol|meq|mEq|%|mL\/min\/1\.73m2|mEq\/L|mmHg|mIU\/L|g\/dL|K\/uL|breaths\/min|mg\/dL)\b/gi;
 const CLAIM_MED_REGEX = /\b([A-Z][a-zA-Z]{2,})\s+(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(mg|mcg|g|mL|units?|IU)\b/g;
-const CLAIM_LAB_MARKERS = 'eGFR|HbA1c|A1c|SpO2|O2\\s*sat|K\\+|potassium|BP|TSH|glucose|creatinine|INR|platelets|WBC|hemoglobin|Hgb|RR|HR|temperature|temp';
+const CLAIM_LAB_MARKERS = 'eGFR|HbA1c|A1c|SpO2|O2\\s*sat|K\\+|potassium|potasio|BP|TSH|glucose|creatinine|INR|platelets|WBC|hemoglobin|Hgb|RR|HR|temperature|temp';
 const CLAIM_LAB_REGEX = new RegExp(`\\b(${CLAIM_LAB_MARKERS})\\b[^\\d.!?\\n]{0,24}(\\d+(?:\\.\\d+)?)\\s*(%|mL/min/1\\.73m2|mEq/L|mmol/L|mmHg|mIU/L|g/dL|K/uL|breaths/min|mg/dL)?`, 'gi');
 const CLAIM_DATE_REGEX = /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})\b|\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/gi;
 
@@ -2782,8 +2782,9 @@ const FREQ_FORMS = {
   'once': ['stat', 'right away', 'immediately', 'one time', 'one-time', 'single dose', 'one dose', 'once'],
   'with-meals': ['with meals', 'with food', 'with a meal']
 };
-// Daily-family forms are mutually compatible (qam/qd/qpm all mean once a day);
-// bedtime stays distinct because a morning-vs-bedtime swap is a real change.
+// Daily-family forms share the once-a-day rate, but a named slot only matches
+// itself or the generic form: qam flipped to "every evening" is a real timing
+// change, and bedtime stays distinct for the same reason.
 const FREQ_COMPAT_FAMILY = [['once-daily', 'morning-daily', 'evening-daily']];
 
 /**
@@ -2798,24 +2799,24 @@ tiotropium|anticholinergic|spiriva
 fluticasone|corticosteroid|flonase,flovent
 budesonide|corticosteroid|pulmicort
 montelukast|leukotriene|singulair
-prednisone|corticosteroid|
-prednisolone|corticosteroid|orapred,prelone
-methylprednisolone|corticosteroid|medrol,solumedrol,solu-medrol
-dexamethasone|corticosteroid|decadron
+prednisone|corticosteroid|prednisona
+prednisolone|corticosteroid|orapred,prelone,prednisolona
+methylprednisolone|corticosteroid|medrol,solumedrol,solu-medrol,metilprednisolona
+dexamethasone|corticosteroid|decadron,dexametasona
 hydrocortisone|corticosteroid|
-metformin|biguanide|glucophage,fortamet,glumetza
+metformin|biguanide|glucophage,fortamet,glumetza,metformina
 glipizide|sulfonylurea|glucotrol
-glyburide|sulfonylurea|diabeta,micronase
+glyburide|sulfonylurea|diabeta,micronase,glibenclamida
 glimepiride|sulfonylurea|amaryl
 sitagliptin|dpp4|januvia
 linagliptin|dpp4|tradjenta
-empagliflozin|sglt2|jardiance
-dapagliflozin|sglt2|farxiga
-canagliflozin|sglt2|invokana
+empagliflozin|sglt2|jardiance,empagliflozina
+dapagliflozin|sglt2|farxiga,dapagliflozina
+canagliflozin|sglt2|invokana,canagliflozina
 semaglutide|glp1|ozempic,wegovy,rybelsus
 liraglutide|glp1|victoza,saxenda
 dulaglutide|glp1|trulicity
-insulin|insulin|
+insulin|insulin|insulina
 insulin glargine|insulin|lantus,basaglar,toujeo
 insulin lispro|insulin|humalog
 insulin aspart|insulin|novolog
@@ -2833,10 +2834,10 @@ valsartan|arb|diovan
 irbesartan|arb|avapro
 olmesartan|arb|benicar
 telmisartan|arb|micardis
-amlodipine|ccb|norvasc
-nifedipine|ccb|procardia,adalat
+amlodipine|ccb|norvasc,amlodipino
+nifedipine|ccb|procardia,adalat,nifedipino
 diltiazem|ccb|cardizem,tiazac
-verapamil|ccb|calan,verelan
+verapamil|ccb|calan,verelan,verapamilo
 felodipine|ccb|plendil
 metoprolol|beta-blocker|lopressor,toprol,toprol-xl
 atenolol|beta-blocker|tenormin
@@ -2845,91 +2846,91 @@ propranolol|beta-blocker|inderal
 labetalol|beta-blocker|trandate,normodyne
 bisoprolol|beta-blocker|zebeta
 nebivolol|beta-blocker|bystolic
-atorvastatin|statin|lipitor
-simvastatin|statin|zocor
-rosuvastatin|statin|crestor
+atorvastatin|statin|lipitor,atorvastatina
+simvastatin|statin|zocor,simvastatina
+rosuvastatin|statin|crestor,rosuvastatina
 pravastatin|statin|pravachol
 lovastatin|statin|mevacor
 ezetimibe|cholesterol|zetia
-levothyroxine|thyroid|synthroid,levoxyl,unithroid
+levothyroxine|thyroid|synthroid,levoxyl,unithroid,levotiroxina
 methimazole|antithyroid|tapazole
 apixaban|anticoagulant|eliquis
 rivaroxaban|anticoagulant|xarelto
 dabigatran|anticoagulant|pradaxa
 edoxaban|anticoagulant|savaysa
-warfarin|anticoagulant|coumadin,jantoven
-heparin|anticoagulant|
-enoxaparin|anticoagulant|lovenox
+warfarin|anticoagulant|coumadin,jantoven,warfarina
+heparin|anticoagulant|heparina
+enoxaparin|anticoagulant|lovenox,enoxaparina
 fondaparinux|anticoagulant|arixtra
 clopidogrel|antiplatelet|plavix
 prasugrel|antiplatelet|effient
 ticagrelor|antiplatelet|brilinta
-aspirin|nsaid,antiplatelet|asa,ecotrin
-ibuprofen|nsaid|advil,motrin
-naproxen|nsaid|aleve,naprosyn
+aspirin|nsaid,antiplatelet|asa,ecotrin,aspirina
+ibuprofen|nsaid|advil,motrin,ibuprofeno
+naproxen|nsaid|aleve,naprosyn,naproxeno
 celecoxib|nsaid|celebrex
-diclofenac|nsaid|voltaren
+diclofenac|nsaid|voltaren,diclofenaco
 ketorolac|nsaid|toradol
 meloxicam|nsaid|mobic
 indomethacin|nsaid|indocin
-acetaminophen|analgesic|tylenol,paracetamol
-oxycodone|opioid|percocet,oxycontin,roxicodone
-hydrocodone|opioid|norco,vicodin,lortab
-morphine|opioid|
+acetaminophen|analgesic|tylenol,paracetamol,acetaminofen
+oxycodone|opioid|percocet,oxycontin,roxicodone,oxicodona
+hydrocodone|opioid|norco,vicodin,lortab,hidrocodona
+morphine|opioid|morfina
 hydromorphone|opioid|dilaudid
 fentanyl|opioid|duragesic
 tramadol|opioid|ultram
-codeine|opioid|
-naloxone|antidote|narcan
-gabapentin|gabapentinoid|neurontin
-pregabalin|gabapentinoid|lyrica
-amoxicillin|penicillin-class,antibiotic|amoxil
+codeine|opioid|codeina
+naloxone|antidote|narcan,naloxona
+gabapentin|gabapentinoid|neurontin,gabapentina
+pregabalin|gabapentinoid|lyrica,pregabalina
+amoxicillin|penicillin-class,antibiotic|amoxil,amoxicilina
 amoxicillin-clavulanate|penicillin-class,antibiotic|augmentin
-penicillin|penicillin-class,antibiotic|pcn,penicillin vk
-ampicillin|penicillin-class,antibiotic|
-cephalexin|cephalosporin,antibiotic|keflex
+penicillin|penicillin-class,antibiotic|pcn,penicillin vk,penicilina
+ampicillin|penicillin-class,antibiotic|ampicilina
+cephalexin|cephalosporin,antibiotic|keflex,cefalexina
 cefazolin|cephalosporin,antibiotic|ancef
 ceftriaxone|cephalosporin,antibiotic|rocephin
 cefuroxime|cephalosporin,antibiotic|ceftin
 cefepime|cephalosporin,antibiotic|maxipime
 cefdinir|cephalosporin,antibiotic|omnicef
-azithromycin|macrolide,antibiotic|zithromax,z-pak,zpak
-clarithromycin|macrolide,antibiotic|biaxin
-erythromycin|macrolide,antibiotic|
-doxycycline|tetracycline,antibiotic|vibramycin
+azithromycin|macrolide,antibiotic|zithromax,z-pak,zpak,azitromicina
+clarithromycin|macrolide,antibiotic|biaxin,claritromicina
+erythromycin|macrolide,antibiotic|eritromicina
+doxycycline|tetracycline,antibiotic|vibramycin,doxiciclina
 minocycline|tetracycline,antibiotic|minocin
-ciprofloxacin|fluoroquinolone,antibiotic|cipro
-levofloxacin|fluoroquinolone,antibiotic|levaquin
+ciprofloxacin|fluoroquinolone,antibiotic|cipro,ciprofloxacino
+levofloxacin|fluoroquinolone,antibiotic|levaquin,levofloxacino
 moxifloxacin|fluoroquinolone,antibiotic|avelox
 sulfamethoxazole-trimethoprim|sulfonamide,antibiotic|bactrim,septra,tmp-smx,smx-tmp
 sulfa|sulfonamide|
-nitrofurantoin|antibiotic|macrobid,macrodantin
-vancomycin|antibiotic|vancocin,vanc
-clindamycin|antibiotic|cleocin
-metronidazole|antibiotic|flagyl
-fluconazole|antifungal|diflucan
+nitrofurantoin|antibiotic|macrobid,macrodantin,nitrofurantoina
+vancomycin|antibiotic|vancocin,vanc,vancomicina
+clindamycin|antibiotic|cleocin,clindamicina
+metronidazole|antibiotic|flagyl,metronidazol
+fluconazole|antifungal|diflucan,fluconazol
 ketoconazole|antifungal|nizoral
 nystatin|antifungal|mycostatin
-acyclovir|antiviral|zovirax
-valacyclovir|antiviral|valtrex
+acyclovir|antiviral|zovirax,aciclovir
+valacyclovir|antiviral|valtrex,valaciclovir
 oseltamivir|antiviral|tamiflu
 ondansetron|antiemetic|zofran
 promethazine|antiemetic|phenergan
 prochlorperazine|antiemetic|compazine
 metoclopramide|antiemetic|reglan
-pantoprazole|ppi|protonix
-omeprazole|ppi|prilosec
-esomeprazole|ppi|nexium
-lansoprazole|ppi|prevacid
-famotidine|h2ra|pepcid
+pantoprazole|ppi|protonix,pantoprazol
+omeprazole|ppi|prilosec,omeprazol
+esomeprazole|ppi|nexium,esomeprazol
+lansoprazole|ppi|prevacid,lansoprazol
+famotidine|h2ra|pepcid,famotidina
 ranitidine|h2ra|zantac
-furosemide|diuretic|lasix
+furosemide|diuretic|lasix,furosemida
 bumetanide|diuretic|bumex
 torsemide|diuretic|demadex
-hydrochlorothiazide|diuretic|hctz,microzide
-spironolactone|diuretic|aldactone
+hydrochlorothiazide|diuretic|hctz,microzide,hidroclorotiazida
+spironolactone|diuretic|aldactone,espironolactona
 triamterene|diuretic|dyrenium
-digoxin|cardiac|lanoxin
+digoxin|cardiac|lanoxin,digoxina
 isosorbide|nitrate|imdur,isordil
 nitroglycerin|nitrate|nitrostat
 hydralazine|vasodilator|
@@ -2941,10 +2942,10 @@ cyclobenzaprine|muscle-relaxant|flexeril
 methocarbamol|muscle-relaxant|robaxin
 baclofen|muscle-relaxant|
 tizanidine|muscle-relaxant|zanaflex
-cetirizine|antihistamine|zyrtec
-loratadine|antihistamine|claritin
+cetirizine|antihistamine|zyrtec,cetirizina
+loratadine|antihistamine|claritin,loratadina
 fexofenadine|antihistamine|allegra
-diphenhydramine|antihistamine|benadryl
+diphenhydramine|antihistamine|benadryl,difenhidramina
 hydroxyzine|antihistamine|atarax,vistaril
 meclizine|antihistamine|antivert
 lorazepam|benzodiazepine|ativan
@@ -2952,39 +2953,39 @@ alprazolam|benzodiazepine|xanax
 diazepam|benzodiazepine|valium
 clonazepam|benzodiazepine|klonopin
 zolpidem|sedative|ambien
-sertraline|ssri|zoloft
-fluoxetine|ssri|prozac
+sertraline|ssri|zoloft,sertralina
+fluoxetine|ssri|prozac,fluoxetina
 escitalopram|ssri|lexapro
 citalopram|ssri|celexa
-paroxetine|ssri|paxil
-venlafaxine|snri|effexor
-duloxetine|snri|cymbalta
+paroxetine|ssri|paxil,paroxetina
+venlafaxine|snri|effexor,venlafaxina
+duloxetine|snri|cymbalta,duloxetina
 bupropion|antidepressant|wellbutrin,zyban
-trazodone|antidepressant|desyrel
-mirtazapine|antidepressant|remeron
-amitriptyline|tca|elavil
+trazodone|antidepressant|desyrel,trazodona
+mirtazapine|antidepressant|remeron,mirtazapina
+amitriptyline|tca|elavil,amitriptilina
 nortriptyline|tca|pamelor
-quetiapine|antipsychotic|seroquel
-olanzapine|antipsychotic|zyprexa
-risperidone|antipsychotic|risperdal
-aripiprazole|antipsychotic|abilify
+quetiapine|antipsychotic|seroquel,quetiapina
+olanzapine|antipsychotic|zyprexa,olanzapina
+risperidone|antipsychotic|risperdal,risperidona
+aripiprazole|antipsychotic|abilify,aripiprazol
 haloperidol|antipsychotic|haldol
 lithium|mood-stabilizer|
-lamotrigine|anticonvulsant|lamictal
+lamotrigine|anticonvulsant|lamictal,lamotrigina
 levetiracetam|anticonvulsant|keppra
 valproate|anticonvulsant|depakote,depakene
-carbamazepine|anticonvulsant|tegretol
-phenytoin|anticonvulsant|dilantin
-topiramate|anticonvulsant|topamax
-allopurinol|uric|zyloprim
-colchicine|gout|colcrys
-calcium carbonate|supplement|tums
-iron sulfate|supplement|ferrous sulfate,feosol,fer-in-sol
+carbamazepine|anticonvulsant|tegretol,carbamazepina
+phenytoin|anticonvulsant|dilantin,fenitoina
+topiramate|anticonvulsant|topamax,topiramato
+allopurinol|uric|zyloprim,alopurinol
+colchicine|gout|colcrys,colchicina
+calcium carbonate|supplement|tums,calcium,calcio
+iron sulfate|supplement|ferrous sulfate,feosol,fer-in-sol,hierro
 ferrous sulfate|supplement|iron
-potassium chloride|supplement|kcl,k-dur,klor-con,potassium
-magnesium|supplement|
-vitamin d|supplement|vitamin d3,cholecalciferol
-folic acid|supplement|folate
+potassium chloride|supplement|kcl,k-dur,klor-con,potassium,potasio
+magnesium|supplement|magnesio
+vitamin d|supplement|vitamin d3,cholecalciferol,vitamina d
+folic acid|supplement|folate,acido folico
 vitamin b12|supplement|cyanocobalamin
 multivitamin|supplement|mvi
 epinephrine|rescue|epipen,adrenaline
@@ -3040,7 +3041,46 @@ const AVOID_CLASSES = new Set(['nsaid', 'anticoagulant', 'antiplatelet', 'opioid
 const ALLERGY_TO_REGEX = /\b(?:allergic\s+to|allerg(?:y|ies)\s+to|allergies?\s*:|allergy\s*:|intolerant\s+to|cannot\s+tolerate|can't\s+tolerate|cant\s+tolerate)\s*([a-zA-Z][a-zA-Z0-9\s,\/&()\-]{0,80})/gi;
 const ALLERGY_SUFFIX_REGEX = /\b([a-zA-Z][a-zA-Z0-9\-]*(?:\s+[a-zA-Z][a-zA-Z0-9\-]*){0,2})\s+allerg(?:y|ies)\b/gi;
 const NKDA_REGEX = /\b(?:NKDA|NKA|NKMA|no\s+known\s+(?:drug\s+|medication\s+)?allerg(?:y|ies)|denies\s+allergies|no\s+allerg(?:y|ies))\b/gi;
-const AVOID_CUE_REGEX = /\b(?:avoids?|contraindicated|contraindication|do\s+not\s+take|do\s+not\s+use|never\s+take|never\s+use|stops?|stopped|discontinues?|discontinued|must\s+not\s+take|should\s+not\s+take|cannot\s+take|can't\s+take|cant\s+take|not\s+recommended|holds?|held|cease|ceased)\b/i;
+const AVOID_CUE_REGEX = /\b(?:avoids?|contraindicated|contraindication|do\s+not\s+take|do\s+not\s+use|never\s+take|never\s+use|must\s+not\s+take|should\s+not\s+take|cannot\s+take|can't\s+take|cant\s+take|not\s+recommended|unsafe|not\s+safe|never\s+combine|do\s+not\s+combine|must\s+not\s+combine|cannot\s+be\s+combined|dangerous\s+to\s+combine|contraindicad[ao]s?|peligros[ao]s?|no\s+segur[ao]s?|no\s+tome|nunca\s+tome|no\s+use|nunca\s+use|no\s+combine|nunca\s+combine|prohibid[ao]s?|suspende|suspenda)\b/i;
+/* "Stop"/"hold"/"discontinue"/"cease" are avoid cues only as a directive at
+   the head of the clause ("Stop ibuprofen", "Do not stop taking X"). In the
+   middle of a clause they describe status, which is handled by
+   AVOID_STATUS_VERB_REGEX on the claim's own right edge. */
+const AVOID_DIRECTIVE_START_REGEX = /^\s*(?:stop|stops|stopping|hold|holds|discontinue|discontinues|cease|ceases|quit|pare|paren|para|suspende|suspenda|suspendan|suspender|deja\s+de|deje\s+de|dejen\s+de)\b/i;
+/* Between the stop directive and the drug only dose phrases and a bare
+   list of drug names may sit: "Stop taking ibuprofen and naproxen" and
+   "Stop 400 mg of ibuprofen" both avoid. Anything else is a new thought. */
+/* Independent instance for .replace() use - the shared DRUG_NAME_REGEX is
+   exec-looped elsewhere and a lastIndex reset inside this path would
+   restart that outer loop forever. */
+const DRUG_NAME_STRIP_REGEX = new RegExp(DRUG_NAME_REGEX.source, 'gi');
+function directiveCoversDrug(before) {
+  if (!AVOID_DIRECTIVE_START_REGEX.test(before)) return false;
+  const rest = before.replace(AVOID_DIRECTIVE_START_REGEX, ' ');
+  const stripped = rest
+    .replace(DRUG_NAME_STRIP_REGEX, ' ')
+    .replace(/\d[\d.,]*\s*(?:mg|mcg|g|mL|units?|IU|mEq|mmol|tablets?|puffs?)\b/gi, ' ')
+    .replace(/\b(?:of|de|the|el|la|los|las|your|su|sus|and|or|y|o|e|taking|using|tomando|tomar|usando|el)\b/gi, ' ');
+  return /^[\s,;:()\-\u2013\u2014/]*$/.test(stripped);
+}
+/* "Do not exceed 3000 mg" limits a dose the patient still takes - it is a
+   ceiling, not an avoid order, so it stays out of the cue list above. */
+
+/* "evitar"/"evite" is an avoid cue only when it actually names a drug:
+   "evite sustitutos de sal con potasio" avoids potassium, but "para evitar
+   la union con minerales" (spacing instructions) is not an avoid clause.
+   The stem is "evit" (evita/evite/evitar/evitando/evitese), and gap words
+   can carry accents, so the window uses Unicode letters. Clause-switching
+   connectors ("si", "que", "cuando"...) stop the gap so "evite manejar si
+   toma oxicodona" does not mark oxicodona avoided. */
+const EVITA_DRUG_REGEX = new RegExp(
+  `\\bev[i\\u00ed]t[\\p{L}]*\\b(?:\\s+(?!(?:si|que|cuando|mientras|porque|salvo|excepto|pero|despues|despu\\u00e9s|antes)\\b)[\\p{L}\\p{N}]+,?){0,5}?\\s+(?:${DRUG_SURFACE_LIST.slice().sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})\\b`,
+  'iu'
+);
+
+function isAvoidCueText(segText) {
+  return AVOID_CUE_REGEX.test(segText) || EVITA_DRUG_REGEX.test(segText);
+}
 const ALLERGY_IGNORE = new Set([
   'it', 'them', 'her', 'him', 'this', 'that', 'these', 'those', 'nothing',
   'everything', 'anything', 'something', 'seasonal', 'environmental', 'multiple',
@@ -3115,7 +3155,12 @@ function instructionTokensIn(text) {
   m = FREQ_INDEX.regex.exec(text);
   while (m !== null) {
     const key = m[0].toLowerCase().replace(/\.+$/, '');
-    tokens.push({ kind: 'frequency', canonical: FREQ_INDEX.map.get(key) || FREQ_INDEX.map.get(m[0].toLowerCase()), raw: m[0], start: m.index, end: m.index + m[0].length });
+    let canonical = FREQ_INDEX.map.get(key) || FREQ_INDEX.map.get(m[0].toLowerCase());
+    // "once every day" reads as a daily schedule, not a single stat dose.
+    if (canonical === 'once' && /^\s+(?:every|each)\s+(?:day|morning|evening|night|24\s*hours?)\b/i.test(text.slice(m.index + m[0].length, m.index + m[0].length + 28))) {
+      canonical = 'once-daily';
+    }
+    tokens.push({ kind: 'frequency', canonical, raw: m[0], start: m.index, end: m.index + m[0].length });
     if (m[0].length === 0) FREQ_INDEX.regex.lastIndex += 1;
     m = FREQ_INDEX.regex.exec(text);
   }
@@ -3179,7 +3224,25 @@ function drugAnchorsIn(text) {
     if (dedup.some((d) => a.start >= d.start && a.end <= d.end)) continue;
     dedup.push(a);
   }
-  return dedup;
+  // "potassium"/"potasio" followed by a lab context ("level of 4.9",
+  // "en 4.9", "en la sangre") is a lab result, not a supplement order.
+  return dedup.filter((a) => !isPotassiumLabMention(text, a.start, a.end, a.surface));
+}
+
+/* "potassium"/"potasio" is a supplement alias, but in "potassium level of
+   4.9" or "potasio en 4.9" it names a lab value, not a drug order. A bare
+   "en"/"de" does not prove a lab ("Tome potasio en la manana" is an order)
+   - only explicit lab wording, or a connector plus a bare number, does.
+   "potasio de 20 mEq" is still an order: the number carries a dose unit. */
+const POTASSIUM_LAB_WORD_RE = /^\s*(?:level|nivel|value|valor|serum|sérico|in\s+(?:the\s+)?blood|en\s+(?:la\s+)?sangre)\b/i;
+const POTASSIUM_LAB_NUM_RE = /^\s*(?:[:=]|of|is|was|era|en|de|es)\s*\d/i;
+const POTASSIUM_DOSE_NUM_RE = /^\s*(?:[:=]|of|is|was|era|en|de|es)?\s*\d+(?:\.\d+)?\s*(?:mEq|meq|mg|mcg|g|mL|units?|IU|tablets?|mmol)\b(?!\s*\/)/i;
+function isPotassiumLabMention(text, start, end, surface) {
+  if (!/^(?:potassium|potasio)\b/i.test(surface)) return false;
+  const after = text.slice(end, end + 24);
+  if (POTASSIUM_LAB_WORD_RE.test(after)) return true;
+  if (POTASSIUM_DOSE_NUM_RE.test(after)) return false;
+  return POTASSIUM_LAB_NUM_RE.test(after);
 }
 
 /** Split an "allergic to X and Y" capture into item spans. */
@@ -3320,7 +3383,8 @@ function classifyMedOccurrences(src, occurrences, allergyInfo, segs) {
       const segIdx = segmentIndexAt(segments, occ.start);
       if (segIdx !== -1) {
         const segText = src.slice(segments[segIdx].start, segments[segIdx].end);
-        if (!ADHERENCE_CUE_REGEX.test(segText) && AVOID_CUE_REGEX.test(segText)) cls = 'avoid';
+        if (!ADHERENCE_CUE_REGEX.test(segText)
+          && avoidAppliesToClaim(src, segments, segIdx, occ.start, src.slice(occ.start, occ.end))) cls = 'avoid';
       }
     }
     return { ...occ, cls };
@@ -3331,22 +3395,27 @@ function classifyMedOccurrences(src, occurrences, allergyInfo, segs) {
 function avoidContextDrugSet(src, segs) {
   const out = { canonicals: new Set(), classes: new Set(), spans: [] };
   const segments = segs || instructionSegments(src);
-  for (const seg of segments) {
-    const segText = src.slice(seg.start, seg.end);
-    if (ADHERENCE_CUE_REGEX.test(segText)) continue;
-    if (!AVOID_CUE_REGEX.test(segText)) continue;
-    DRUG_NAME_REGEX.lastIndex = 0;
-    let m = DRUG_NAME_REGEX.exec(segText);
-    while (m !== null) {
-      const info = DRUG_INFO.get(m[0].toLowerCase());
-      if (info) {
-        out.canonicals.add(info.canonical);
-        for (const c of info.classes) out.classes.add(c);
-        out.spans.push({ start: seg.start + m.index, end: seg.start + m.index + m[0].length });
+  /* Every drug mention gets the same per-claim avoid test the claim path
+     uses, so comma lists ("do not take aspirin, ibuprofen") and "evite
+     <list>" cues reach drugs outside the cue's own segment. */
+  DRUG_NAME_REGEX.lastIndex = 0;
+  let m = DRUG_NAME_REGEX.exec(src);
+  while (m !== null) {
+    const segIdx = segmentIndexAt(segments, m.index);
+    if (segIdx !== -1) {
+      const segText = src.slice(segments[segIdx].start, segments[segIdx].end);
+      if (!ADHERENCE_CUE_REGEX.test(segText)
+        && avoidAppliesToClaim(src, segments, segIdx, m.index, m[0])) {
+        const info = DRUG_INFO.get(m[0].toLowerCase());
+        if (info) {
+          out.canonicals.add(info.canonical);
+          for (const c of info.classes) out.classes.add(c);
+          out.spans.push({ start: m.index, end: m.index + m[0].length });
+        }
       }
-      if (m[0].length === 0) DRUG_NAME_REGEX.lastIndex += 1;
-      m = DRUG_NAME_REGEX.exec(segText);
     }
+    if (m[0].length === 0) DRUG_NAME_REGEX.lastIndex += 1;
+    m = DRUG_NAME_REGEX.exec(src);
   }
   return out;
 }
@@ -3374,7 +3443,10 @@ function instructionSetFor(text, occurrences) {
 function freqCompatible(claimed, sourceSet) {
   if (sourceSet.has(claimed)) return true;
   for (const fam of FREQ_COMPAT_FAMILY) {
-    if (fam.includes(claimed)) return [...sourceSet].some((s) => fam.includes(s));
+    if (fam.includes(claimed)) {
+      return [...sourceSet].some((s) =>
+        fam.includes(s) && (s === 'once-daily' || claimed === 'once-daily' || s === claimed));
+    }
   }
   return false;
 }
@@ -3385,16 +3457,88 @@ function routeCompatible(claimed, sourceSet) {
   return compat ? [...sourceSet].some((s) => compat.has(s)) : false;
 }
 
-const ADHERENCE_CUE_REGEX = /\b(?:do\s+not\s+stop|never\s+stop|keep\s+taking|keep\s+using|continues?|continued|finish|finishes|complete|completes|remain\s+on|stay\s+on|stay\s+with)\b/i;
+const ADHERENCE_CUE_REGEX = /\b(?:do\s+not\s+stop|never\s+stop|do\s+not\s+(?:hold|discontinue|cease|quit)|never\s+(?:hold|discontinue|cease|quit)|no\s+(?:deje|pare|suspenda)|nunca\s+(?:deje|pare|suspenda)|jam[aá]s\s+(?:deje|pare|suspenda)|keep\s+taking|keep\s+using|continues?|continued|finish|finishes|complete|completes|remain\s+on|stay\s+on|stay\s+with)\b/i;
+
+/* Status cues that apply to a claim when they come after it: "ibuprofen
+   is contraindicated" avoids ibuprofen even though the cue trails it.
+   Adjectives count anywhere; verb forms ("stopped", "held") only count
+   directly after the drug with a linking verb - "until the swelling has
+   stopped" says nothing about the order. */
+const AVOID_STATUS_CUE_REGEX = /\b(?:contraindicated|contraindicad[ao]s?|unsafe|not\s+(?:safe|recommended)|no\s+segur[ao]s?|prohibid[ao]s?|peligros[ao]s?|dangerous|debe\s+evitarse)\b/i;
+const AVOID_STATUS_VERB_REGEX = /^\s*(?:\d[\d,.]*\s*(?:mg|mcg|g|mL|units?|IU|mEq|mmol|tablets?|puffs?)\s+)?(?:(?:is|was|were|are|been|gets?|has|have|had\s+been|has\s+been|have\s+been|est[aá]|estaba|queda|fue|ser[aá])\s+)?(?:stopped|discontinued|held|ceased|suspendid[ao]s?)\b(?!\s+(?:the|a|an|your|su|el|la|los|las|working|funcion|dolor|pain|my|mi))\b/i;
+/* A conjunction plus a directive verb between the cue and the drug starts
+   a new instruction: "Avoid fatty foods and take ibuprofen" avoids only
+   the foods - ibuprofen is a real order. "and" always breaks the cue;
+   "or/o/u" only break it when no negation scopes both verbs ("do not take
+   or use ibuprofen" still avoids it). */
+const AVOID_CONNECTOR_VERB_REGEX = /\b(?:and|then|also|but|y|pero|luego)\s+(?:take|takes|taking|tome|toma|tomar|tomo|use|usa|usar|usen|aplique|aplicar|start|starts|begin|begins|restart|restarts|resume|resumes|continue|continues|get|gets)\b/i;
+const AVOID_OR_VERB_REGEX = /\b(?:or|o|u)\s+(?:take|takes|taking|tome|toma|tomar|tomo|use|usa|usar|usen|aplique|aplicar|start|starts|begin|begins|restart|restarts|resume|resumes|continue|continues|get|gets)\b/i;
+const AVOID_NEGATION_SCOPE_REGEX = /\b(?:do\s+not|never|no|must\s+not|should\s+not|cannot|can't|dont|nunca|jam[aá]s|tampoco)\b/i;
+/* A directive verb or contrast word between the cue and the claim ends a
+   comma list: "avoid X, take Y", "stop X, but Y 500 mg". List words (drug
+   names, "and", "or") keep it going. */
+const AVOID_LIST_VERB_REGEX = /\b(?:take|takes|taking|tome|toma|tomar|tomo|use|usa|usar|usen|aplique|aplicar|start|starts|started|starting|begin|begins|restart|restarts|resume|resumes|continue|continues|give|gives|inject|injects|apply|applies|place|places|get|gets|iniciar|inicia|inicio|retome|but|pero|instead|en\s+su\s+lugar|except|excepto|salvo|however|sin\s+embargo|no\s+obstante|mas)\b/i;
+/* A dose or frequency right after the claim marks the item as its own
+   order, so a bare comma cue from the clause before does not reach it. */
+const CLAIM_ORDER_BODY_REGEX = /^\s*[(]?\s*\d|\b(?:qd|bid|tid|qid|qhs|qam|qpm|qnocte|q\d+h|prn|daily|nightly|weekly|monthly|twice|thrice|once|every\s+\d+|cada|veces|al\s+dia|po|iv|im|sc|sq|sl|pr)\b/i;
+
+/* Does the avoid context inside the segment apply to a claim at `start`?
+   Handles cue-before-claim, "evite <drug>", post-claim status cues, and
+   comma-separated drug lists that continue the cue from a prior segment. */
+function avoidAppliesToClaim(text, segs, segIdx, start, subject) {
+  const segText = text.slice(segs[segIdx].start, segs[segIdx].end);
+  const before = text.slice(segs[segIdx].start, start);
+  const afterSubject = text.slice(start + (subject ? subject.length : 0), segs[segIdx].end);
+  /* Status right after this claim - "ibuprofen is stopped", "lisinopril
+     held for AKI", "X contraindicated" - applies regardless of the clause
+     cue, and a bare participle reads as a cancelled order. */
+  const after = text.slice(start, segs[segIdx].end);
+  if (AVOID_STATUS_CUE_REGEX.test(after) || AVOID_STATUS_VERB_REGEX.test(afterSubject)) return true;
+  if (!isAvoidCueText(segText)) {
+    /* An "evite <...> <drug>" cue can sit one comma-segment back, because a
+       comma splits the segment before the drug list it names. */
+    if (subject && EVITA_DRUG_REGEX.test(`${before} ${subject}`)) return true;
+    /* A clause-initial stop/hold directive: "Stop ibuprofen". */
+    if (directiveCoversDrug(before)) return true;
+    /* A dose or frequency marks the item as its own order; it never
+       inherits a cue carried by a comma from the clause before. A colon
+       or semicolon also carries the cue: "Medications to avoid: ibuprofen"
+       splits at the colon, leaving the cue in the segment before. */
+    const orderBody = CLAIM_ORDER_BODY_REGEX.test(afterSubject);
+    if (segIdx > 0 && !orderBody && /[,;:]\s*$/.test(text.slice(0, segs[segIdx].start))) {
+      const between = text.slice(segs[segIdx - 1].end, start);
+      if (!AVOID_LIST_VERB_REGEX.test(between)
+        && avoidAppliesToClaim(text, segs, segIdx - 1, segs[segIdx - 1].end, subject)) return true;
+    }
+    /* A trailing cue at the end of a bare list covers every item in it:
+       "Ibuprofen, naproxen: avoid", "Ibuprofen: contraindicated", "X, Y
+       and Z are contraindicated". Colons and semicolons are segment
+       boundaries, so the check reads to the sentence end, not the seg. */
+    if (!AVOID_LIST_VERB_REGEX.test(before)) {
+      const sentIdx = text.slice(start).search(/[.!?\n]/);
+      const tail = text.slice(start + (subject ? subject.length : 0), sentIdx === -1 ? text.length : start + sentIdx);
+      const stripped = tail
+        .replace(DRUG_NAME_STRIP_REGEX, ' ')
+        .replace(/\d[\d.,]*\s*(?:mg|mcg|g|mL|units?|IU|mEq|mmol|tablets?|puffs?)\b/gi, ' ')
+        .replace(/\b(?:and|or|y|o|e|the|el|la|los|las|are|is|son|es|est[aá]n?|estaba|con|with)\b/gi, ' ');
+      if (/^[,()\s]*[:;\-]?\s*(?:avoid|avoided|contraindicat\w*|evit\w*|prohibid\w*)\b/i.test(stripped)) return true;
+    }
+    return false;
+  }
+  if (AVOID_CONNECTOR_VERB_REGEX.test(before)) return false;
+  if (AVOID_OR_VERB_REGEX.test(before) && !AVOID_NEGATION_SCOPE_REGEX.test(before)) return false;
+  if (AVOID_CUE_REGEX.test(before) || directiveCoversDrug(before)) return true;
+  if (subject && EVITA_DRUG_REGEX.test(`${before} ${subject}`)) return true;
+  return false;
+}
 
 /** Draft-side instruction context of a claim span: avoid, adherence, or prescribe. */
-function claimDraftContext(text, claimStart, segs) {
+function claimDraftContext(text, claimStart, segs, claimSubject) {
   const segIdx = segmentIndexAt(segs, claimStart);
   if (segIdx === -1) return 'prescribe';
   const segText = text.slice(segs[segIdx].start, segs[segIdx].end);
   if (ADHERENCE_CUE_REGEX.test(segText)) return 'adherence';
-  if (AVOID_CUE_REGEX.test(segText)) return 'avoid';
-  return 'prescribe';
+  return avoidAppliesToClaim(text, segs, segIdx, claimStart, claimSubject) ? 'avoid' : 'prescribe';
 }
 
 /**
@@ -3418,7 +3562,7 @@ export function extractClaims(text) {
       canonical: info ? info.canonical : null,
       value: parseDosageNumber(m[2]),
       unit: m[3],
-      context: claimDraftContext(text, m.index, segs),
+      context: claimDraftContext(text, m.index, segs, m[1]),
       raw: m[0],
       index: m.index
     });
@@ -3430,8 +3574,14 @@ export function extractClaims(text) {
 
   let l = CLAIM_LAB_REGEX.exec(text);
   while (l !== null) {
-    claims.push({ type: 'lab', subject: l[1], value: Number(l[2]), unit: l[3] || '', raw: l[0], index: l.index });
-    covered.push([l.index, l.index + l[0].length]);
+    /* A number followed by a dose unit is an order, not a lab result:
+       "Potassium chloride 20 mEq" and "Take potassium 500 mg" must reach
+       the medication path instead of becoming a value-less lab claim. */
+    const labAfter = text.slice(l.index + l[0].length, l.index + l[0].length + 12);
+    if (!/^\s*(?:mEq|meq|mg|mcg|g|mL|units?|IU|tablets?|mmol)\b(?!\s*\/)/i.test(labAfter)) {
+      claims.push({ type: 'lab', subject: l[1], value: Number(l[2]), unit: l[3] || '', raw: l[0], index: l.index });
+      covered.push([l.index, l.index + l[0].length]);
+    }
     if (l[0].length === 0) CLAIM_LAB_REGEX.lastIndex += 1;
     l = CLAIM_LAB_REGEX.exec(text);
   }
@@ -3498,9 +3648,9 @@ export function extractClaims(text) {
   while (m !== null) {
     const start = m.index;
     const end = m.index + m[0].length;
-    if (!isCovered(start, end)) {
+    if (!isCovered(start, end) && !isPotassiumLabMention(text, start, end, m[0])) {
       const info = DRUG_INFO.get(m[0].toLowerCase());
-      const context = claimDraftContext(text, start, segs);
+      const context = claimDraftContext(text, start, segs, m[0]);
       claims.push({
         type: 'medication',
         subject: m[0],
@@ -3562,8 +3712,9 @@ const LAB_SUBJECT_ALIASES = {
   hemoglobina1c: ['hba1c', 'a1c', 'hemoglobin a1c'],
   spo2: ['spo2', 'o2 sat', 'oxygen saturation', 'pulse ox'],
   o2sat: ['o2 sat', 'spo2', 'oxygen saturation'],
-  potassium: ['potassium', 'k+', 'serum k', 'serum potassium'],
-  'k+': ['k+', 'potassium', 'serum k'],
+  potassium: ['potassium', 'k+', 'serum k', 'serum potassium', 'potasio'],
+  potasio: ['potasio', 'potassium', 'k+', 'serum k', 'serum potassium'],
+  'k+': ['k+', 'potassium', 'serum k', 'potasio'],
   k: ['k+', 'potassium'],
   bp: ['bp', 'blood pressure'],
   bloodpressure: ['bp', 'blood pressure'],
@@ -3639,7 +3790,7 @@ function subjectAnchorsIn(src, exclude) {
   anchors.sort((a, b) => a.start - b.start);
   return exclude ? anchors.filter((a) => a.end <= exclude.start || a.start >= exclude.end) : anchors;
 }
-const CLAIM_VALUE_TOKEN = /^[±]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(%|mg|mcg|g|mL|ml|units?|IU|mmol|meq|mEq|mL\/min\/1\.73m2|mEq\/L|mmol\/L|mmHg|mIU\/L|g\/dL|K\/uL|breaths\/min|mg\/dL|uL)?[,;:.\)]*$/i;
+const CLAIM_VALUE_TOKEN = /^[±]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(%|mg|mcg|g|mL|ml|units?|IU|mmol|meq|mEq|mL\/min\/1\.73m2|mEq\/L|mmol\/L|mmHg|mIU\/L|g\/dL|K\/uL|breaths\/min|mg\/dL|uL)?[,;:.\)]*$/i;
 const CLAIM_LOOSE_UNIT = /^(mL\/min\/1\.73m2|mEq\/L|mmol\/L|breaths\/min|mg\/dL|g\/dL|K\/uL|mIU\/L|mmHg|mmol|mEq|meq|mcg|mg|g|mL|ml|units?|IU|%|uL)\b/i;
 
 /** A '.' inside a decimal number is not a clause boundary; other . ! ? ; : are. */

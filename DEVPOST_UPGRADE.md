@@ -1,6 +1,6 @@
 # ClinNote medicine-event upgrade notes
 
-The Nov 15 upgrade adds a reproducible evaluation to the existing browser workbench. The Nov 20 wave (benchmark version 2.0.0) adds scoped negation, source-anchored claim verification and a claim-audit panel. The latest wave (benchmark version 3.0.0) expands the lexicon from 38 to 145 terms, adds ConText-style certainty, temporality and experiencer scope, and extends the claim auditor to routes, frequencies, unbacked medications and allergy conflicts. All cases are synthetic; the benchmark uses no external service.
+The Nov 15 upgrade adds a reproducible evaluation to the existing browser workbench. The Nov 20 wave (benchmark version 2.0.0) adds scoped negation, source-anchored claim verification and a claim-audit panel. The Wave 3 update (benchmark version 3.0.0) expands the lexicon from 38 to 145 terms, adds ConText-style certainty, temporality and experiencer scope, and extends the claim auditor to routes, frequencies, unbacked medications and allergy conflicts. The Wave 4 update adds a medication-safety and grounding-audit layer: a deterministic what-if hazard matrix, a five-band safety scorecard, signed SHA-256 audit exports in JSON/CSV/Markdown, `#case=` URL-hash bookmarking, and an in-page deterministic self-test drawer. All cases are synthetic; the benchmark and the new audit use no external service.
 
 ## Changes ready for the next review
 
@@ -31,7 +31,7 @@ The corpus contains 10 term cases, 7 collision cases, 7 triage cases, 26 negatio
 | Negation flags on 26 authored cases | Precision / Recall / F1 / case accuracy | 1.0000 / 1.0000 / 1.0000 / 1.0000 |
 | Claim verification on 19 planted-drift cases | Catch rate / flag accuracy / false-flag rate | 1.0000 / 1.0000 / 0.0000 |
 | Context scope on 11 authored cases | Case accuracy / per-check accuracy | 1.0000 / 1.0000 |
-| Readability formula on 8 displayed outputs | Mean output / mean source minus output | 13.73 / 0.10 |
+| Readability formula on 8 displayed outputs | Mean output / mean source minus output | 13.73 / 0.04 |
 | English preset outputs | Mean grade estimate / mean drop | 11.84 / 1.98 |
 | Latency, one local run of 200 repeats | Mean per operation / full 24-operation suite | 0.0084 ms / 0.2026 ms |
 
@@ -73,6 +73,18 @@ Readability is measured on the exact paragraph shown in the app, including curat
 | Claim corpus | 19 cases (up from 10): route drift, frequency drift, direct allergy conflict, cross-reactive allergy conflict, clean allergy restatement, unbacked medication, avoid-context consistency, NKDA conflict, family-history versus patient medication. |
 | Context corpus | 11 authored cases covering family lists, relative experiencers, historical DVT/PE, possible/suspected diagnoses, rule-out language, negated family history, affirmed findings, conditional monitoring, sentence-boundary scope and combined historical + uncertain scope. |
 | UI | Scope labels on glossary span chips and provenance hover titles, an uncertain-state span tint, a context-scope metric card and case rows in the evaluation drawer, typed claim reasons for every new flag, and CSV/JSON audit export carrying certainty, temporality and experiencer. |
+
+## Wave 4 additions (medication safety and grounding audit)
+
+| Area | Current implementation |
+| --- | --- |
+| Hazard matrix | Deterministic cross-check of the draft against the source: unit and magnitude mismatches (`mcg`/`mg`/`g`/`units`, a `75 mcg` -> `75 mg` flip scores as a 1000x critical), decimal-shift dose errors, frequency flips (`QD`/`BID`, `QHS` vs evening; daily-family forms stay compatible), route flips (`IV` vs `PO`, inhaled vs tablets), laterality flips plus dropped and unbacked sides (`left`/`right`, `bilateral`/`unilateral`, Spanish `izquierdo`/`derecho`), ConText negation-scope flips both directions, documented allergies omitted, `NKDA` contradictions, abnormal vital omissions (`SpO2 < 92`, `SBP >= 180`, `HR > 130`, `Temp >= 39 C / 102 F`), 17 red-flag omission topics with plain-language and Spanish equivalents, and contraindicated orders including cross-reactive classes (penicillin vs amoxicillin, sulfa vs Bactrim, aspirin vs ibuprofen). Adverbial `right`/`left` phrasing, negated sides and historical or family mentions are excluded. |
+| Scorecard | `CRITICAL` / `OMISSION` / `NEGATION FLIP` / `UNSUPPORTED` / `GROUNDED` chips fold hazard rows plus every claim verdict into one overall badge; a hazard absorbs its matching claim flag so nothing double-counts. Rows carry severity, bilingual titles, a source excerpt and a click-to-evidence jump; band chips filter. |
+| Signed audit | One-click JSON, CSV and Markdown exports carrying a SHA-256 integrity digest from a bundled pure-JavaScript implementation (FIPS 180-4 vectors covered by tests) over canonical JSON with sorted keys. The report holds both artifact digests, the scorecard, every hazard and every claim verdict; `verifySignedAudit` recomputes the digest to detect edits after export (an integrity check, not proof of authorship). CSV cells neutralize formula leads (`=`, `+`, `-`, `@`, tab, space). |
+| Bookmarking | `#case=` hash encodes scenario, language, pasted source, symptom selections, add-ons and audited draft as sanitized base64url JSON (20k char caps, id allowlists, decode failures return null). A copy-link button and load-time restore round out the loop. |
+| Self-test drawer | "Run self-tests" executes 21 deterministic checks in-page: four SHA-256 known-answer vectors (including the million-`a` block), the 1000x unit catch, decimal/frequency/laterality flips, dropped laterality, negation scope, allergy/NKDA/vital/red-flag omissions, a cross-reactive order, ConText scope, CSV injection, audit tamper detection, bookmark round-trip and a no-false-hazard sweep over every curated preset. |
+| Engine fixes | `once every day` no longer tokenizes as a stat dose, the avoid-cue set covers `unsafe`/`not safe`/`do not combine` and the Spanish forms (`peligroso`, `evite`, `contraindicado`, `no tome`, `no combine`), and Spanish generic drug spellings (prednisona, oxicodona, levotiroxina, amlodipino, ibuprofeno and about 80 more) resolve to canonicals so the claim checker grounds ES output. |
+| Tests and audit | 521 tests pass (up from 211): unit, adversarial clinical, medication safety, omissions, laterality, SHA-256, CSV-escaping, bookmark and Wave 4 DOM coverage. `scripts/browser-audit.mjs` drives real headless Chromium over raw CDP with zero dependencies at 1440x900 and 390x844: 60 checks covering console/page errors, external requests, horizontal overflow, preset exercise, hazard and omission flags, self-test drawer, signed exports and bookmark restore. |
 
 ## Failure conditions and limits
 

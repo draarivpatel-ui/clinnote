@@ -15,11 +15,21 @@ import {
   buildAuditTrail,
   exportAuditTrail
 } from './clinnote-engine.js';
+import {
+  analyzeMedSafety,
+  buildSignedAudit,
+  exportSignedAudit,
+  encodeCaseBookmark,
+  decodeCaseBookmark,
+  runSelfTests
+} from './med-safety.js';
 import { runEvaluation, evaluateHeldOut } from './evaluation.js';
 
 let appState = createInitialAppState();
 let evaluationReport = null;
 let lastClaimCheck = { results: [], total: 0, supported: 0, unsupported: 0, precision: 1 };
+let lastSafety = { hazards: [], counts: { critical: 0, omission: 0, negation_flip: 0, unsupported: 0, grounded: 0 }, overall: 'grounded', claimsChecked: 0 };
+let lastView = null;
 let draftAuditText = '';
 
 function escapeHtml(raw) {
@@ -219,6 +229,271 @@ function jumpToClaimSource(idx) {
   deferUnjump(host, ['is-jump', 'is-jump-flash']);
 }
 
+const SAFETY_BAND_LABELS = {
+  critical: { en: 'Critical', es: 'Critico' },
+  omission: { en: 'Omission', es: 'Omision' },
+  negation_flip: { en: 'Negation flip', es: 'Negacion invertida' },
+  unsupported: { en: 'Unsupported', es: 'Sin respaldo' },
+  grounded: { en: 'Grounded', es: 'Con respaldo' }
+};
+
+const SEVERITY_LABELS = {
+  critical: { en: 'critical', es: 'critico' },
+  high: { en: 'high', es: 'alto' },
+  moderate: { en: 'moderate', es: 'moderado' }
+};
+
+const OVERALL_LABELS = {
+  critical: { en: 'CRITICAL REVIEW', es: 'REVISION CRITICA' },
+  omission: { en: 'OMISSIONS FOUND', es: 'OMISIONES HALLADAS' },
+  review: { en: 'NEEDS REVIEW', es: 'REQUIERE REVISION' },
+  grounded: { en: 'GROUNDED', es: 'CON RESPALDO' }
+};
+
+/* The list keeps data-filter across re-renders; chips must reflect it and
+   an empty band needs a visible placeholder row. */
+function safetyEmptyMessage(filter, safety, isEs) {
+  if (filter === 'grounded') {
+    return isEs
+      ? `${safety.counts.grounded || 0} afirmaciones tienen respaldo; se listan en el panel de verificacion.`
+      : `${safety.counts.grounded || 0} claims are grounded; they are listed in the claim check panel.`;
+  }
+  return isEs ? 'Sin peligros en esta categoria.' : 'No hazards in this band.';
+}
+
+function updateSafetyEmptyState() {
+  const list = document.getElementById('med-safety-list');
+  if (!list) return;
+  const filter = list.getAttribute('data-filter') || 'all';
+  const hasRows = filter === 'all' || (lastSafety.hazards || []).some((h) => h.band === filter);
+  if (hasRows) {
+    if (typeof list.removeAttribute === 'function') list.removeAttribute('data-empty');
+    else list.setAttribute('data-empty', '0');
+    return;
+  }
+  list.setAttribute('data-empty', '1');
+  if (typeof list.querySelector === 'function') {
+    const cell = list.querySelector('.hazard-empty-row .hazard-detail');
+    if (cell) cell.textContent = safetyEmptyMessage(filter, lastSafety, Object.is(appState.lang, 'es'));
+  }
+}
+
+function renderSafetyPanel(safety, isEs) {
+  const card = document.getElementById('safety-scorecard');
+  const list = document.getElementById('med-safety-list');
+  if (!card || !list) return;
+  card.hidden = false;
+  const filter = list.getAttribute('data-filter') || 'all';
+  const overall = OVERALL_LABELS[safety.overall] || OVERALL_LABELS.review;
+  const chips = ['critical', 'omission', 'negation_flip', 'unsupported', 'grounded']
+    .map((band) => {
+      const n = safety.counts[band] || 0;
+      const label = SAFETY_BAND_LABELS[band];
+      return `<button type="button" class="score-chip band-${band}" data-safety-filter="${band}" aria-pressed="${String(filter === band)}"><span>${escapeHtml(isEs ? label.es : label.en)}</span><b class="tabular-nums">${n}</b></button>`;
+    })
+    .join('');
+  setHtml('safety-band-row', `<strong class="score-overall overall-${safety.overall}">${escapeHtml(isEs ? overall.es : overall.en)}</strong>${chips}`);
+  setText('safety-scorecard-note', isEs
+    ? `${safety.claimsChecked} afirmaciones verificadas. Cada fila de peligro salta a su evidencia en la nota fuente.`
+    : `${safety.claimsChecked} claims checked. Each hazard row jumps to its evidence in the source note.`);
+  if (!safety.hazards.length) {
+    list.hidden = false;
+    if (typeof list.removeAttribute === 'function') list.removeAttribute('data-empty');
+    else list.setAttribute('data-empty', '0');
+    setHtml('med-safety-list', `<li class="hazard-row-clean"><span class="hazard-detail">${escapeHtml(isEs
+      ? 'Sin peligros: cada afirmacion extraida tiene respaldo en la nota fuente.'
+      : 'No hazards: every extracted claim is grounded in the source note.')}</span></li>`);
+    return;
+  }
+  list.hidden = false;
+  let rows = safety.hazards.map((h, i) => {
+    const sev = SEVERITY_LABELS[h.severity] || SEVERITY_LABELS.moderate;
+    const band = SAFETY_BAND_LABELS[h.band] || SAFETY_BAND_LABELS.unsupported;
+    const title = isEs ? h.titleEs : h.titleEn;
+    const detail = isEs ? h.detailEs : h.detailEn;
+    const evidence = h.evidence
+      ? `<span class="claim-excerpt mono-text" aria-label="source evidence"><mark class="claim-src-mark">${escapeHtml(h.evidence.slice(0, 140))}</mark></span>`
+      : '';
+    return `<li class="hazard-row" data-band="${escapeHtml(h.band)}" data-kind="${escapeHtml(h.kind)}">
+      <button type="button" class="hazard-row-btn" data-hazard-idx="${i}" aria-label="${escapeHtml(`${sev.en} hazard: ${h.titleEn}`)}">
+        <span class="hazard-row-top">
+          <span class="hazard-sev sev-${escapeHtml(h.severity)}">${escapeHtml(isEs ? sev.es : sev.en)}</span>
+          <span class="hazard-title">${escapeHtml(title)}</span>
+          <span class="hazard-band-tag band-${escapeHtml(h.band)}">${escapeHtml(isEs ? band.es : band.en)}</span>
+        </span>
+        <span class="hazard-detail">${escapeHtml(detail)}</span>
+        ${evidence}
+      </button>
+    </li>`;
+  }).join('');
+  rows += `<li class="hazard-empty-row"><span class="hazard-detail">${escapeHtml(safetyEmptyMessage(filter, safety, isEs))}</span></li>`;
+  setHtml('med-safety-list', rows);
+  updateSafetyEmptyState();
+}
+
+/** Jump from a hazard row to its evidence span in the source note. */
+function jumpToHazardSource(idx) {
+  const h = (lastSafety.hazards || [])[idx];
+  const noteBox = document.getElementById('raw-clinical-note-display');
+  const row = document.querySelector(`[data-hazard-idx="${idx}"]`);
+  if (row && row.classList) {
+    row.classList.add('is-jump');
+    deferUnjump(row, ['is-jump']);
+  }
+  if (!noteBox) return;
+  let target = null;
+  const spans = h && Array.isArray(h.sourceSpans) ? h.sourceSpans : [];
+  if (spans.length > 0) {
+    const s = spans[0];
+    const marks = document.querySelectorAll('[data-start]');
+    for (const el of marks) {
+      const ms = Number(el.getAttribute('data-start'));
+      const me = Number(el.getAttribute('data-end'));
+      if (Number.isFinite(ms) && Number.isFinite(me) && ms <= s.end && me >= s.start) {
+        target = el;
+        break;
+      }
+    }
+  }
+  const host = target || noteBox;
+  if (typeof host.scrollIntoView === 'function') {
+    host.scrollIntoView({ block: 'center' });
+  }
+  host.classList.add(target ? 'is-jump' : 'is-jump-flash');
+  deferUnjump(host, ['is-jump', 'is-jump-flash']);
+}
+
+/** Build, sign and download the grounding audit; returns the payload for tests. */
+function downloadSignedAudit(format, view) {
+  const auditedText = draftAuditText.trim() ? draftAuditText : view.plainPatientParagraph;
+  const report = buildSignedAudit({
+    sourceText: view.rawClinicalNote,
+    generatedText: auditedText,
+    claimReport: lastClaimCheck,
+    safety: lastSafety,
+    meta: {
+      subject: {
+        scenarioId: view.scenarioId,
+        lang: view.lang,
+        customSource: view.usingCustomText,
+        auditedDraft: Boolean(draftAuditText.trim())
+      }
+    }
+  });
+  const payload = exportSignedAudit(report, format);
+  if (
+    typeof URL !== 'undefined'
+    && typeof URL.createObjectURL === 'function'
+    && typeof Blob !== 'undefined'
+    && typeof document !== 'undefined'
+    && typeof document.createElement === 'function'
+  ) {
+    const mime = format === 'csv' ? 'text/csv' : format === 'json' ? 'application/json' : 'text/markdown';
+    const ext = format === 'md' ? 'md' : format;
+    const blob = new Blob([payload], { type: `${mime};charset=utf-8` });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `clinnote-grounding-audit.${ext}`;
+    a.click();
+    if (typeof URL.revokeObjectURL === 'function') {
+      if (typeof setTimeout === 'function') setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      else URL.revokeObjectURL(a.href);
+    }
+  }
+  globalThis.__clinnoteSignedAudit = { format, payload, report };
+  return payload;
+}
+
+/** Deterministic self-test drawer: run every engine check and render verdicts. */
+function renderSelfTests(isEs) {
+  const results = runSelfTests();
+  const passed = results.filter((t) => t.pass).length;
+  setText('selftest-summary', isEs
+    ? `${passed}/${results.length} comprobaciones aprobadas`
+    : `${passed}/${results.length} checks passed`);
+  setHtml('selftest-list', results.map((t) => `
+    <li class="selftest-row" data-pass="${String(t.pass)}">
+      <span class="selftest-pill" data-pass="${String(t.pass)}">${t.pass ? 'pass' : 'fail'}</span>
+      <span class="selftest-name">${escapeHtml(isEs ? t.nameEs : t.nameEn)}</span>
+      <span class="selftest-id mono-text">${escapeHtml(t.id)}</span>
+    </li>`).join(''));
+  globalThis.__clinnoteSelfTests = results;
+  return results;
+}
+
+/** URL-hash bookmarking: keep location.hash in sync with the workspace state. */
+function currentLocation() {
+  return typeof window !== 'undefined' && window.location ? window.location : null;
+}
+
+let lastWrittenCaseHash = '';
+
+/* The case hash carries the full pasted note and draft, so it is written
+   only when the user explicitly asks for a shareable link - never during
+   render, where it would leak the text into the URL and history on every
+   keystroke. */
+function writeCaseHash() {
+  const loc = currentLocation();
+  if (!loc) return;
+  const hash = encodeCaseBookmark({ state: appState, draftText: draftAuditText });
+  lastWrittenCaseHash = hash;
+  try {
+    if (window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState(null, '', hash);
+    } else {
+      loc.hash = hash;
+    }
+  } catch (_) {
+    // Some contexts (file:// with restrictions) disallow hash writes; skip silently.
+  }
+}
+
+function restoreCaseFromHash() {
+  const loc = currentLocation();
+  if (!loc || typeof loc.hash !== 'string' || !loc.hash.startsWith('#case=')) return false;
+  const data = decodeCaseBookmark(loc.hash);
+  if (!data) return false;
+  appState = {
+    ...createInitialAppState(),
+    scenarioId: data.scenarioId,
+    lang: data.lang,
+    customText: data.customText,
+    activeOtcIds: data.activeOtcIds,
+    selectedSymptomIds: data.selectedSymptomIds
+  };
+  draftAuditText = data.draftText;
+  const customInput = document.getElementById('custom-discharge-textarea');
+  if (customInput) customInput.value = data.customText || '';
+  const draftInput = document.getElementById('draft-audit-textarea');
+  if (draftInput) draftInput.value = data.draftText || '';
+  return true;
+}
+
+function copyCaseLink(btn) {
+  const loc = currentLocation();
+  writeCaseHash();
+  const hash = encodeCaseBookmark({ state: appState, draftText: draftAuditText });
+  const url = loc ? `${loc.href.split('#')[0]}${hash}` : hash;
+  const markCopied = () => {
+    if (!btn || btn.__copiedPending) return;
+    const prev = btn.textContent;
+    btn.__copiedPending = true;
+    btn.textContent = 'Copied';
+    if (typeof setTimeout === 'function') {
+      setTimeout(() => { btn.textContent = prev; btn.__copiedPending = false; }, 1400);
+    } else {
+      btn.__copiedPending = false;
+    }
+  };
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(url).then(markCopied).catch(markCopied);
+  } else {
+    markCopied();
+  }
+  globalThis.__clinnoteCaseLink = url;
+  return url;
+}
+
 /** Build and download the audit trail; returns the payload so tests can read it. */
 function downloadAuditTrail(format, view) {
   const auditedView = draftAuditText.trim()
@@ -239,7 +514,10 @@ function downloadAuditTrail(format, view) {
     a.href = URL.createObjectURL(blob);
     a.download = `clinnote-audit.${format === 'csv' ? 'csv' : 'json'}`;
     a.click();
-    if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(a.href);
+    if (typeof URL.revokeObjectURL === 'function') {
+      if (typeof setTimeout === 'function') setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      else URL.revokeObjectURL(a.href);
+    }
   }
   return payload;
 }
@@ -673,6 +951,9 @@ function renderApp() {
       : 'Auditing the generated guide above.');
   }
   renderClaimCheckPanel(lastClaimCheck, view.rawClinicalNote, isEs);
+  lastSafety = analyzeMedSafety(view.rawClinicalNote, auditedText, lastClaimCheck);
+  renderSafetyPanel(lastSafety, isEs);
+  lastView = view;
 
   // Readability telemetry metrics
   setText('metric-grade-before', `Grade ${view.nlpAnalysis.gradeBefore.toFixed(1)}`);
@@ -967,6 +1248,31 @@ function dispatch(action) {
 
 function bindEvents() {
   document.addEventListener('click', (event) => {
+    /* In-page section links scroll without touching the hash: a #case=
+       bookmark in the address bar must survive a click on them. */
+    const anchor = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('a[href^="#"]:not([href^="#case="])') : null;
+    if (anchor) {
+      const targetId = (anchor.getAttribute('href') || '').slice(1);
+      const anchorTarget = targetId ? document.getElementById(targetId) : null;
+      if (anchorTarget) {
+        event.preventDefault();
+        if (typeof anchorTarget.scrollIntoView === 'function') {
+          anchorTarget.scrollIntoView({ block: 'start' });
+        }
+        /* A skip link must move keyboard focus, not just scroll; otherwise
+           the next Tab jumps back into the header. */
+        if (typeof anchorTarget.hasAttribute === 'function' && !anchorTarget.hasAttribute('tabindex')
+          && typeof anchorTarget.setAttribute === 'function') {
+          anchorTarget.setAttribute('tabindex', '-1');
+        }
+        if (typeof anchorTarget.focus === 'function') {
+          anchorTarget.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
+
     const langBtn = event.target.closest('[data-lang-btn]');
     if (langBtn) {
       dispatch({
@@ -1114,6 +1420,66 @@ function bindEvents() {
       return;
     }
 
+    const signedJsonBtn = event.target.closest('#signed-export-json-btn');
+    if (signedJsonBtn) {
+      downloadSignedAudit('json', buildUiViewState(appState));
+      return;
+    }
+
+    const signedCsvBtn = event.target.closest('#signed-export-csv-btn');
+    if (signedCsvBtn) {
+      downloadSignedAudit('csv', buildUiViewState(appState));
+      return;
+    }
+
+    const signedMdBtn = event.target.closest('#signed-export-md-btn');
+    if (signedMdBtn) {
+      downloadSignedAudit('md', buildUiViewState(appState));
+      return;
+    }
+
+    const caseLinkBtn = event.target.closest('#copy-case-link-btn');
+    if (caseLinkBtn) {
+      copyCaseLink(caseLinkBtn);
+      return;
+    }
+
+    const selfTestBtn = event.target.closest('#run-selftests-btn');
+    if (selfTestBtn) {
+      const drawer = document.getElementById('selftest-drawer');
+      if (drawer) {
+        const willOpen = drawer.hidden;
+        drawer.hidden = !willOpen;
+        selfTestBtn.setAttribute('aria-expanded', String(willOpen));
+        if (willOpen) {
+          renderSelfTests(Object.is(appState.lang, 'es'));
+        }
+      }
+      return;
+    }
+
+    const safetyChip = event.target.closest('[data-safety-filter]');
+    if (safetyChip) {
+      const band = safetyChip.getAttribute('data-safety-filter') || 'all';
+      const list = document.getElementById('med-safety-list');
+      if (list) {
+        const next = list.getAttribute('data-filter') === band ? 'all' : band;
+        list.setAttribute('data-filter', next);
+        document.querySelectorAll('[data-safety-filter]').forEach((chip) => {
+          chip.setAttribute('aria-pressed', String(chip.getAttribute('data-safety-filter') === next));
+        });
+        updateSafetyEmptyState();
+      }
+      return;
+    }
+
+    const hazardEl = event.target.closest('[data-hazard-idx]');
+    if (hazardEl) {
+      const idx = Number(hazardEl.getAttribute('data-hazard-idx'));
+      if (Number.isFinite(idx)) jumpToHazardSource(idx);
+      return;
+    }
+
     const glossaryRow = event.target.closest('[data-term-id]');
     if (glossaryRow && glossaryRow.tagName === 'TR') {
       const id = glossaryRow.getAttribute('data-term-id');
@@ -1168,15 +1534,30 @@ function bindEvents() {
   }
 }
 
+function bindHashRestore() {
+  // A case link pasted into a tab already showing the app fires hashchange;
+  // replaceState writes we make ourselves never do.
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  window.addEventListener('hashchange', () => {
+    const loc = currentLocation();
+    if (!loc || loc.hash === lastWrittenCaseHash) return;
+    if (restoreCaseFromHash()) renderApp();
+  });
+}
+
 if (typeof document !== 'undefined') {
   if (Object.is(document.readyState, 'loading')) {
     document.addEventListener('DOMContentLoaded', () => {
+      restoreCaseFromHash();
       bindEvents();
+      bindHashRestore();
       renderApp();
       renderEvalBoard();
     });
   } else {
+    restoreCaseFromHash();
     bindEvents();
+    bindHashRestore();
     renderApp();
     renderEvalBoard();
   }
