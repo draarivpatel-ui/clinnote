@@ -685,3 +685,15 @@ test('59. pediatric warning labels and triage use the discharge thresholds in bo
     assert.equal(report.activeSymptomCount, 1);
   }
 });
+
+test('60. dejargonize replacements never cascade into nested explanations', () => {
+  assert.equal(
+    dejargonizeClinicalText('Give SC heparin.', 'en').translatedText,
+    'Give injected just under the skin (subcutaneous) heparin.'
+  );
+  assert.equal(
+    dejargonizeClinicalText('HTN present.', 'en').translatedText,
+    'high blood pressure (hypertension) present.'
+  );
+  assert.ok(!dejargonizeClinicalText('Give SC heparin.', 'en').translatedText.includes('(injected just under'));
+});

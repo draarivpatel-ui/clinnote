@@ -916,6 +916,7 @@ function renderApp() {
     const active = Object.is(id, view.scenarioId);
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
+    btn.setAttribute('tabindex', active ? '0' : '-1');
   });
 
   // Scenario header & clinical notes
@@ -1501,6 +1502,28 @@ function bindEvents() {
   document.addEventListener('focusin', linkFromEvent);
 
   document.addEventListener('keydown', (event) => {
+    const scenarioTab = event.target.closest && event.target.closest('[data-scenario-tab]');
+    if (scenarioTab) {
+      const tabs = [...document.querySelectorAll('[data-scenario-tab]')];
+      const idx = tabs.indexOf(scenarioTab);
+      let next = -1;
+      if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      const target = tabs[next];
+      const customInput = document.getElementById('custom-discharge-textarea');
+      if (customInput) customInput.value = '';
+      dispatch({
+        type: 'SELECT_SCENARIO',
+        scenarioId: target.getAttribute('data-scenario-tab')
+      });
+      target.focus();
+      return;
+    }
+
     const tab = event.target.closest && event.target.closest('[data-eval-tab]');
     if (!tab) return;
     const tabs = [...document.querySelectorAll('[data-eval-tab]')];

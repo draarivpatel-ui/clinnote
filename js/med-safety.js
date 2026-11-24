@@ -47,12 +47,16 @@ export function utf8Encode(text) {
   const out = [];
   for (let i = 0; i < str.length; i++) {
     let cp = str.charCodeAt(i);
-    if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < str.length) {
-      const lo = str.charCodeAt(i + 1);
+    if (cp >= 0xd800 && cp <= 0xdbff) {
+      const lo = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
       if (lo >= 0xdc00 && lo <= 0xdfff) {
         cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
         i += 1;
+      } else {
+        cp = 0xfffd;
       }
+    } else if (cp >= 0xdc00 && cp <= 0xdfff) {
+      cp = 0xfffd;
     }
     if (cp < 0x80) out.push(cp);
     else if (cp < 0x800) out.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));
@@ -1812,7 +1816,15 @@ const BOOKMARK_LIMIT = 4000;
 
 function sanitizeBookmarkText(value, limit = BOOKMARK_LIMIT) {
   if (typeof value !== 'string') return '';
-  return value.slice(0, limit);
+  const sliced = value.slice(0, limit);
+  if (sliced.length < value.length && sliced.length > 0) {
+    const last = sliced.charCodeAt(sliced.length - 1);
+    const next = value.charCodeAt(sliced.length);
+    if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      return sliced.slice(0, -1);
+    }
+  }
+  return sliced;
 }
 
 function sanitizeIdList(value, allowed) {

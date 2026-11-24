@@ -1889,10 +1889,32 @@ export function dejargonizeClinicalText(rawText, lang = 'en') {
     return analyzeClinicalTransformation('', '', safeLang);
   }
 
-  let translatedText = rawText;
-  for (const entry of CLINICAL_LEXICON) {
-    translatedText = translatedText.replace(new RegExp(entry.pattern, entry.flags || 'gi'), entry[safeLang]);
+  const found = [];
+  CLINICAL_LEXICON.forEach((entry, order) => {
+    const flags = entry.flags || 'gi';
+    const regex = new RegExp(entry.pattern, flags.includes('g') ? flags : `${flags}g`);
+    let m = regex.exec(rawText);
+    while (m !== null) {
+      found.push({ start: m.index, end: m.index + m[0].length, order, entry });
+      if (m[0].length === 0) regex.lastIndex += 1;
+      m = regex.exec(rawText);
+    }
+  });
+  found.sort((a, b) => a.start - b.start || b.end - a.end || a.order - b.order);
+  const chosen = [];
+  let occupiedEnd = -1;
+  for (const hit of found) {
+    if (hit.end <= hit.start || hit.start < occupiedEnd) continue;
+    chosen.push(hit);
+    occupiedEnd = hit.end;
   }
+  let translatedText = '';
+  let cursor = 0;
+  for (const hit of chosen) {
+    translatedText += rawText.slice(cursor, hit.start) + hit.entry[safeLang];
+    cursor = hit.end;
+  }
+  translatedText += rawText.slice(cursor);
 
   if (safeLang === 'es') {
     translatedText = translatedText

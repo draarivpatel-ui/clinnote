@@ -572,3 +572,17 @@ test('Evaluation board 01: held-out scoreboard, table and harm panel render on l
   assert.match(doc.getElementById('impact-heldout-recall').textContent, /1\.0000, 0 of 69/);
   assert.equal(doc.getElementById('evaluation-drawer').hidden, true);
 });
+
+test('Scenario DOM 01: clinical scenario tabs use roving tabindex and arrow-key selection', () => {
+  const { doc } = bootApp();
+  const tabs = doc.querySelectorAll('[data-scenario-tab]');
+  assert.equal(tabs.length, 4);
+  assert.equal(tabs[0].getAttribute('tabindex'), '0');
+  assert.equal(tabs[1].getAttribute('tabindex'), '-1');
+  const ev = doc.fire('keydown', tabs[0], { key: 'ArrowRight' });
+  assert.equal(ev.defaultPrevented, true);
+  assert.equal(doc.activeElement, tabs[1]);
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+  assert.equal(tabs[1].getAttribute('tabindex'), '0');
+  assert.equal(tabs[0].getAttribute('tabindex'), '-1');
+});

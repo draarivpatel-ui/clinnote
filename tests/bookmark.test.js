@@ -206,3 +206,11 @@ test('Bookmark 24: encode tolerates a missing or partial state object', () => {
   assert.equal(back.customText, '');
   assert.equal(back.draftText, '');
 });
+
+test('Bookmark 25: truncation never splits a surrogate pair', () => {
+  const customText = `${'q'.repeat(3999)}\u{1f48a}`;
+  const state = { ...createInitialAppState(), customText };
+  const back = decodeCaseBookmark(encode(state, ''));
+  assert.equal(back.customText, 'q'.repeat(3999));
+  assert.equal(/[\ud800-\udfff]/.test(back.customText), false);
+});

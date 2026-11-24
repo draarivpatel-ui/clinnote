@@ -247,3 +247,9 @@ test('CSV 08: csvRow joins cells with commas and ends with newline', () => {
   assert.ok(row.endsWith('\n'));
   assert.equal(row, '"a","b,c","\'=d"\n');
 });
+
+test('UTF8 04: lone surrogates encode as standard UTF-8 replacement characters', () => {
+  for (const text of ['\ud800', '\udfff', 'dose \ud800 check']) {
+    assert.deepEqual([...utf8Encode(text)], [...new TextEncoder().encode(text)]);
+  }
+});
