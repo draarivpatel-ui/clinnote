@@ -2050,7 +2050,9 @@ code {
 
 .audit-export-group {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
 }
 
 .audit-export-group .btn-secondary {

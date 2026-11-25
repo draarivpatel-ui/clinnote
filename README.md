@@ -125,7 +125,7 @@ Everything runs locally as plain ES modules. The Content-Security-Policy sets `c
 Node 18 or newer, nothing to install.
 
 ```bash
-npm test                 # 521 tests
+npm test                 # 525 tests
 npm run eval             # benchmark report, held-out set included
 npm run eval:check       # regression floors and the ten failure probes
 npm run eval:json        # full machine-readable report
@@ -140,7 +140,7 @@ python3 -m http.server   # then open http://localhost:8000/
 | `js/evaluation.js` | Development corpus, negation and claim corpora, held-out set, baselines, failure probes |
 | `js/app.js` | Page controller (escaped rendering, provenance links, claim-check panel, draft audit, safety scorecard, signed exports, bookmarks, evaluation board) |
 | `scripts/browser-audit.mjs` | Zero-dependency CDP audit: both viewports, console/page errors, external requests, overflow, interactions |
-| `tests/` | 521 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM |
+| `tests/` | 525 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM |
 | `video/` | Demo walkthrough steps and narration |
 
 ## License
