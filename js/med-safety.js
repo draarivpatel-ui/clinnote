@@ -158,7 +158,7 @@ export function signPayload(payload) {
 /* CSV-injection-safe cell escaping                                     */
 /* ------------------------------------------------------------------ */
 
-const CSV_FORMULA_LEAD = /^[=+\-@\t\r\x20]/;
+const CSV_FORMULA_LEAD = /^[\s\u0085\u180E\u200B\u200C\u200D\u2060\uFEFF]*[=+\-@\t\r]/;
 
 export function csvCell(value) {
   let text = value === null || value === undefined ? '' : String(value);

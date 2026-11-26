@@ -10,6 +10,7 @@ import {
   analyzeTranscriptHazards,
   analyzeMedSafety,
   buildSignedAudit,
+  csvCell,
   runSelfTests,
   SELF_TEST_DEFS
 } from '../js/med-safety.js';
@@ -1506,4 +1507,10 @@ test('R10 Vital 02: Spanish saturation phrasing covers a low SpO2', () => {
   const dr = 'Saturación de oxígeno baja al ingreso.';
   const ms = analyzeMedSafety(src, dr, verifyGeneratedText(src, dr));
   assert.equal(firstOf(ms.hazards, 'vital_omission'), undefined);
+});
+
+test('CSV hardening: formula triggers behind whitespace and invisible Unicode are neutralized', () => {
+  for (const lead of [' ', '\t', '\u00A0', '\u200B', '\uFEFF']) {
+    assert.ok(csvCell(`${lead}=cmd`).startsWith('"\''), JSON.stringify(lead));
+  }
 });
