@@ -481,6 +481,12 @@ test('Eval DOM 13: CSS provides mobile-responsive eval grids and zero-overflow g
   assert.match(stylesCss, /font-variant-numeric:\s*tabular-nums/);
 });
 
+test('Eval DOM 13b: telemetry strip closes its grid row at tablet and phone widths', () => {
+  assert.match(stylesCss, /@media \(max-width: 1024px\)[\s\S]*?\.hero-telemetry-bar \.telemetry-cell:last-child\s*\{\s*grid-column: span 2;/);
+  assert.match(stylesCss, /@media \(max-width: 640px\)[\s\S]*?\.hero-telemetry-bar \.telemetry-cell:last-child\s*\{\s*grid-column: span 2;/);
+  assert.match(stylesCss, /@media \(max-width: 340px\)[\s\S]*?\.hero-telemetry-bar \.telemetry-cell:last-child\s*\{\s*grid-column: auto;/);
+});
+
 test('Eval DOM 14: no em-dashes, en-dashes, emoji, or uppercase transforms in new UI files', () => {
   for (const [name, src] of [['index.html', indexHtml], ['styles.css', stylesCss], ['js/app.js', appJs], ['js/evaluation.js', evalJs]]) {
     assert.equal(/[\u2013\u2014]/.test(src), false, `${name} contains a dash`);

@@ -1865,6 +1865,12 @@ code {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  /* Five metrics in a three-column grid would leave a bare gap tile; let the
+     final cell close the row instead. */
+  .hero-telemetry-bar .telemetry-cell:last-child {
+    grid-column: span 2;
+  }
+
   .impact-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1916,6 +1922,10 @@ code {
 
   .hero-telemetry-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero-telemetry-bar .telemetry-cell:last-child {
+    grid-column: span 2;
   }
 
   .scenario-tabs-grid,
@@ -1988,6 +1998,10 @@ code {
 @media (max-width: 340px) {
   .hero-telemetry-bar {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-telemetry-bar .telemetry-cell:last-child {
+    grid-column: auto;
   }
 }
 
