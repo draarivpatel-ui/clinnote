@@ -168,10 +168,14 @@ test('W4 DOM 01: scorecard, hazard list, self-test drawer and export buttons exi
   for (const id of [
     'safety-scorecard', 'safety-band-row', 'safety-scorecard-note', 'med-safety-list',
     'selftest-drawer', 'selftest-summary', 'selftest-list', 'run-selftests-btn',
-    'signed-export-json-btn', 'signed-export-csv-btn', 'signed-export-md-btn', 'copy-case-link-btn'
+    'signed-export-json-btn', 'signed-export-csv-btn', 'signed-export-md-btn', 'copy-case-link-btn',
+    'copy-full-case-link-btn'
   ]) {
     assert.ok(indexHtml.includes(`id="${id}"`), id);
   }
+  assert.match(indexHtml, /default link omits pasted note and draft text/);
+  assert.match(indexHtml, /Use synthetic or de-identified text only/);
+  assert.equal((indexHtml.match(/input-caution/g) || []).length >= 2, true);
 });
 
 test('W4 DOM 02: scorecard renders on boot with five band chips and an overall badge', () => {
@@ -320,13 +324,27 @@ test('W4 DOM 16: copy-case-link stores a #case= URL', () => {
   assert.match(url, /#case=[A-Za-z0-9_-]+$/);
 });
 
-test('W4 DOM 17: the copied link decodes back to the workspace state', () => {
+test('W4 DOM 17: the default copied link omits pasted source and draft text', () => {
   const { doc, context } = bootApp();
   setCustom(doc, 'Metformin 500 mg PO BID.');
+  setDraft(doc, 'Take Metformin 500 mg twice daily.');
   doc.fire('click', doc.getElementById('copy-case-link-btn'));
   const url = vm.runInContext('__clinnoteCaseLink', context);
   const decoded = vm.runInContext(`decodeCaseBookmark(${JSON.stringify(url.slice(url.indexOf('#')))})`, context);
+  assert.equal(decoded.customText, '');
+  assert.equal(decoded.draftText, '');
+  assert.equal(decoded.lang, 'en');
+});
+
+test('W4 DOM 17b: the pasted-text link requires its explicit button and restores text', () => {
+  const { doc, context } = bootApp();
+  setCustom(doc, 'Metformin 500 mg PO BID.');
+  setDraft(doc, 'Take Metformin 500 mg twice daily.');
+  doc.fire('click', doc.getElementById('copy-full-case-link-btn'));
+  const url = vm.runInContext('__clinnoteCaseLink', context);
+  const decoded = vm.runInContext(`decodeCaseBookmark(${JSON.stringify(url.slice(url.indexOf('#')))})`, context);
   assert.equal(decoded.customText, 'Metformin 500 mg PO BID.');
+  assert.equal(decoded.draftText, 'Take Metformin 500 mg twice daily.');
   assert.equal(decoded.lang, 'en');
 });
 

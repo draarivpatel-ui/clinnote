@@ -9,11 +9,13 @@ import {
   encodeCaseBookmark,
   decodeCaseBookmark,
   base64urlEncode,
-  utf8Encode
+  base64urlDecode,
+  utf8Encode,
+  utf8Decode
 } from '../js/med-safety.js';
 
 const FIRST = CLINICAL_SCENARIOS[0];
-const encode = (state, draftText) => encodeCaseBookmark({ state, draftText });
+const encode = (state, draftText, includeText = false) => encodeCaseBookmark({ state, draftText, includeText });
 
 // ============================ encoding =====================================
 
@@ -33,7 +35,7 @@ test('Bookmark 02: decode of the encoded hash restores every field', () => {
     activeOtcIds: [OTC_ADDONS[0].id],
     selectedSymptomIds: [CLINICAL_SCENARIOS[1].symptoms[0].id]
   };
-  const back = decodeCaseBookmark(encode(state, 'Take it twice daily.'));
+  const back = decodeCaseBookmark(encode(state, 'Take it twice daily.', true));
   assert.equal(back.scenarioId, state.scenarioId);
   assert.equal(back.lang, 'es');
   assert.equal(back.customText, state.customText);
@@ -57,7 +59,7 @@ test('Bookmark 04: language falls back to en for any non-es value', () => {
 
 test('Bookmark 05: unicode custom text and draft survive the round trip', () => {
   const state = { ...createInitialAppState(), customText: 'Paciente con fiebre \u00b0C y dolor' };
-  const back = decodeCaseBookmark(encode(state, 'Espa\u00f1ol \u{1f48a} draft'));
+  const back = decodeCaseBookmark(encode(state, 'Espa\u00f1ol \u{1f48a} draft', true));
   assert.equal(back.customText, state.customText);
   assert.equal(back.draftText, 'Espa\u00f1ol \u{1f48a} draft');
 });
@@ -120,12 +122,12 @@ test('Bookmark 13: null and non-string inputs decode to null', () => {
 
 test('Bookmark 14: overlong custom text is truncated at the bookmark limit', () => {
   const state = { ...createInitialAppState(), customText: 'x'.repeat(30000) };
-  const back = decodeCaseBookmark(encode(state, ''));
+  const back = decodeCaseBookmark(encode(state, '', true));
   assert.equal(back.customText.length, 4000);
 });
 
 test('Bookmark 15: overlong draft text is truncated at the bookmark limit', () => {
-  const back = decodeCaseBookmark(encode(createInitialAppState(), 'y'.repeat(25000)));
+  const back = decodeCaseBookmark(encode(createInitialAppState(), 'y'.repeat(25000), true));
   assert.equal(back.draftText.length, 4000);
 });
 
@@ -188,13 +190,13 @@ test('Bookmark 21: scenario selection round-trips for every preset', () => {
 
 test('Bookmark 22: encoded payload never exceeds a sane size for a 4000-char case', () => {
   const state = { ...createInitialAppState(), customText: 'q'.repeat(20000) };
-  const hash = encode(state, 'r'.repeat(20000));
+  const hash = encode(state, 'r'.repeat(20000), true);
   assert.ok(hash.length < 15000, `hash was ${hash.length}`);
 });
 
 test('Bookmark 23: two different workspaces produce different hashes', () => {
-  const a = encode({ ...createInitialAppState(), customText: 'note A' }, 'draft A');
-  const b = encode({ ...createInitialAppState(), customText: 'note B' }, 'draft B');
+  const a = encode({ ...createInitialAppState(), customText: 'note A' }, 'draft A', true);
+  const b = encode({ ...createInitialAppState(), customText: 'note B' }, 'draft B', true);
   assert.notEqual(a, b);
 });
 
@@ -210,7 +212,35 @@ test('Bookmark 24: encode tolerates a missing or partial state object', () => {
 test('Bookmark 25: truncation never splits a surrogate pair', () => {
   const customText = `${'q'.repeat(3999)}\u{1f48a}`;
   const state = { ...createInitialAppState(), customText };
-  const back = decodeCaseBookmark(encode(state, ''));
+  const back = decodeCaseBookmark(encode(state, '', true));
   assert.equal(back.customText, 'q'.repeat(3999));
   assert.equal(/[\ud800-\udfff]/.test(back.customText), false);
+});
+
+test('Bookmark 26: default sharing omits custom and draft text from the payload', () => {
+  const state = {
+    ...createInitialAppState(),
+    scenarioId: CLINICAL_SCENARIOS[1].id,
+    customText: 'Synthetic source marker 500 mg.',
+    activeOtcIds: [OTC_ADDONS[0].id]
+  };
+  const hash = encode(state, 'Synthetic draft marker.');
+  const payload = JSON.parse(utf8Decode(base64urlDecode(hash.slice(6))));
+  assert.equal(payload.c, '');
+  assert.equal(payload.d, '');
+  assert.equal(payload.s, state.scenarioId);
+  assert.deepEqual(payload.o, [OTC_ADDONS[0].id]);
+  const back = decodeCaseBookmark(hash);
+  assert.equal(back.customText, '');
+  assert.equal(back.draftText, '');
+  assert.equal(back.scenarioId, state.scenarioId);
+  assert.deepEqual(back.activeOtcIds, [OTC_ADDONS[0].id]);
+});
+
+test('Bookmark 27: explicit pasted-text opt-in is required for a full-text payload', () => {
+  const state = { ...createInitialAppState(), customText: 'Synthetic full source.' };
+  const hash = encode(state, 'Synthetic full draft.', true);
+  const payload = JSON.parse(utf8Decode(base64urlDecode(hash.slice(6))));
+  assert.equal(payload.c, 'Synthetic full source.');
+  assert.equal(payload.d, 'Synthetic full draft.');
 });

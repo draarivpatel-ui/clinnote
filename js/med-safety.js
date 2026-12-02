@@ -1839,16 +1839,16 @@ function sanitizeIdList(value, allowed) {
   return out.slice(0, 48);
 }
 
-export function encodeCaseBookmark({ state, draftText }) {
+export function encodeCaseBookmark({ state, draftText, includeText = false }) {
   const scenarioId = state && state.scenarioId ? state.scenarioId : CLINICAL_SCENARIOS[0].id;
   const payload = {
     v: 1,
     s: scenarioId,
     l: state && state.lang === 'es' ? 'es' : 'en',
-    c: sanitizeBookmarkText(state && state.customText ? state.customText : ''),
+    c: includeText ? sanitizeBookmarkText(state && state.customText ? state.customText : '') : '',
     o: Array.isArray(state && state.activeOtcIds) ? state.activeOtcIds : [],
     y: Array.isArray(state && state.selectedSymptomIds) ? state.selectedSymptomIds : [],
-    d: sanitizeBookmarkText(typeof draftText === 'string' ? draftText : '')
+    d: includeText ? sanitizeBookmarkText(typeof draftText === 'string' ? draftText : '') : ''
   };
   return `#case=${base64urlEncode(utf8Encode(JSON.stringify(payload)))}`;
 }
@@ -2088,9 +2088,12 @@ export const SELF_TEST_DEFS = [
         activeOtcIds: [OTC_ADDONS[0].id],
         selectedSymptomIds: [CLINICAL_SCENARIOS[0].symptoms[0].id]
       };
-      const hash = encodeCaseBookmark({ state, draftText: 'Take it twice daily.' });
+      const safeHash = encodeCaseBookmark({ state, draftText: 'Take it twice daily.' });
+      const safeBack = decodeCaseBookmark(safeHash);
+      const hash = encodeCaseBookmark({ state, draftText: 'Take it twice daily.', includeText: true });
       const back = decodeCaseBookmark(hash);
-      return !!back && back.scenarioId === state.scenarioId && back.customText === state.customText
+      return !!safeBack && safeBack.customText === '' && safeBack.draftText === ''
+        && !!back && back.scenarioId === state.scenarioId && back.customText === state.customText
         && back.draftText === 'Take it twice daily.' && back.activeOtcIds.length === 1;
     }
   },

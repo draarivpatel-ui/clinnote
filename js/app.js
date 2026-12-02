@@ -428,14 +428,14 @@ function currentLocation() {
 
 let lastWrittenCaseHash = '';
 
-/* The case hash carries the full pasted note and draft, so it is written
-   only when the user explicitly asks for a shareable link - never during
-   render, where it would leak the text into the URL and history on every
-   keystroke. */
-function writeCaseHash() {
+/* The default case hash carries no pasted note or draft. Full text is included
+   only when the user chooses the separate pasted-text link action, and even
+   then only on that explicit click - never during render, where it would leak
+   the text into the URL and history on every keystroke. */
+function writeCaseHash(includeText = false) {
   const loc = currentLocation();
   if (!loc) return;
-  const hash = encodeCaseBookmark({ state: appState, draftText: draftAuditText });
+  const hash = encodeCaseBookmark({ state: appState, draftText: draftAuditText, includeText });
   lastWrittenCaseHash = hash;
   try {
     if (window.history && typeof window.history.replaceState === 'function') {
@@ -469,10 +469,10 @@ function restoreCaseFromHash() {
   return true;
 }
 
-function copyCaseLink(btn) {
+function copyCaseLink(btn, includeText = false) {
   const loc = currentLocation();
-  writeCaseHash();
-  const hash = encodeCaseBookmark({ state: appState, draftText: draftAuditText });
+  writeCaseHash(includeText);
+  const hash = encodeCaseBookmark({ state: appState, draftText: draftAuditText, includeText });
   const url = loc ? `${loc.href.split('#')[0]}${hash}` : hash;
   const markCopied = () => {
     if (!btn || btn.__copiedPending) return;
@@ -1441,7 +1441,13 @@ function bindEvents() {
 
     const caseLinkBtn = event.target.closest('#copy-case-link-btn');
     if (caseLinkBtn) {
-      copyCaseLink(caseLinkBtn);
+      copyCaseLink(caseLinkBtn, false);
+      return;
+    }
+
+    const fullCaseLinkBtn = event.target.closest('#copy-full-case-link-btn');
+    if (fullCaseLinkBtn) {
+      copyCaseLink(fullCaseLinkBtn, true);
       return;
     }
 

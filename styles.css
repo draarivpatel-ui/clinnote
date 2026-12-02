@@ -762,6 +762,42 @@ code {
   color: var(--ink-2);
 }
 
+.input-caution {
+  margin: -4px 0 0;
+  color: var(--caution);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.share-link-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--caution);
+  border-radius: var(--radius-sm);
+  background: var(--caution-tint);
+  display: grid;
+  gap: 8px;
+}
+
+.share-link-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-link-actions .btn-secondary {
+  min-height: 30px;
+  padding: 5px 11px;
+  font-size: 0.74rem;
+}
+
+.share-link-warning {
+  margin: 0;
+  color: var(--caution);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
 .custom-textarea {
   width: 100%;
   min-height: 92px;

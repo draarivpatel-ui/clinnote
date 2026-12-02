@@ -2,7 +2,7 @@
 
 **Live workbench:** [https://aariv.xyz/clinnote/](https://aariv.xyz/clinnote/)
 
-ClinNote turns hospital discharge shorthand into plain English or Spanish, links every explained term back to the exact characters it came from in the original note, marks negated, uncertain, historical and family-history findings, verifies every dose, lab value, date, route, frequency and allergy in the output against the source, lays the doses out on a 24-hour clock, checks four common over-the-counter add-ons for collisions, and prints a bilingual refrigerator schedule. It runs entirely in the browser tab: no server, no account, no network requests, no external fonts or scripts.
+ClinNote turns hospital discharge shorthand into plain English or Spanish, links every explained term back to the exact characters it came from in the original note, marks negated, uncertain, historical and family-history findings, checks the dose, lab value, date, route, frequency and allergy claims it can extract against the source, lays the doses out on a 24-hour clock, checks four common over-the-counter add-ons for collisions, and prints a bilingual refrigerator schedule. It runs entirely in the browser tab: no server, no account, no network requests, no external fonts or scripts.
 
 ![ClinNote diagram](img/clinnote-hero.jpg)
 
@@ -21,7 +21,7 @@ A discharge note is written for the next clinician, not for the family driving h
 - **Medication-safety simulation matrix.** A deterministic hazard engine cross-checks the draft against the source for the errors a scribe can silently introduce: unit and magnitude mismatches (`75 mcg` written as `75 mg` is a 1000x error, `mg`/`g`/`mcg`/`units` covered), decimal-shift dose errors (`5 mg` vs `50 mg`), frequency flips (`QD` vs `BID`, `QHS` vs evening), route flips (`IV` vs `PO`, inhaled vs tablets), laterality flips (`left` vs `right` knee, `bilateral` vs `unilateral`, dropped side), ConText negation-scope flips (a denied finding asserted, or an affirmed one negated), documented allergies dropped from the draft, `NKDA` statements that contradict a recorded allergy, abnormal vitals that vanish (`SpO2 < 92%`, `SBP >= 180`, `HR > 130`, `Temp >= 39 C / 102 F`), red-flag symptoms silently omitted (melena, hemoptysis, syncope, retractions and fourteen more topics), and contraindicated orders including cross-reactive classes (a penicillin allergy against an amoxicillin order, sulfa against Bactrim, aspirin against ibuprofen). Adverbial `right`/`left` (`right away`, `left with`), negated sides, and historical or family mentions are excluded so the matrix does not false-positive on ordinary prose.
 - **Clinical safety scorecard.** A five-band summary bar (`CRITICAL`, `OMISSION`, `NEGATION FLIP`, `UNSUPPORTED`, `GROUNDED`) aggregates hazard rows plus every claim verdict into one overall badge. Each hazard row shows severity, bilingual title and detail, a source excerpt, and jumps back to the exact evidence span in the source note on click; band chips filter the list.
 - **Signed grounding audit export.** One click downloads a JSON, CSV or Markdown audit with a SHA-256 integrity digest computed by a bundled pure-JavaScript implementation over canonical JSON (FIPS 180-4 vectors verified in the test suite and live in the page). The report carries both artifact digests, the scorecard, every hazard and every claim verdict; `verifySignedAudit` recomputes the digest, so it detects edits made after export. It is an unkeyed digest: it detects edits unless the digest is recomputed, so it is not tamper-proof and not proof of authorship. CSV cells neutralize formula-leading characters (`=`, `+`, `-`, `@`, tab, space) before quoting.
-- **Case bookmarking.** The whole workspace (scenario, language, pasted source, selected symptoms, add-ons and audited draft) encodes into a `#case=` URL hash as sanitized base64url JSON, so a case can be bookmarked, shared or restored on load with one "copy case link" button.
+- **Privacy-first case bookmarking.** The default `#case=` URL hash carries only the scenario, language, selected symptoms and add-ons as sanitized base64url JSON. Pasted source and draft text stay out unless the user chooses the separate "Copy link with pasted text" action beside a warning that the link is reversible.
 - **In-page deterministic self-tests.** A "Run self-tests" drawer executes 21 fixed checks in the browser: FIPS SHA-256 known-answer vectors, the 1000x `mcg`/`mg` catch, decimal and frequency flips, laterality flip and drop, negation scope, allergy/NKDA/vital/red-flag omissions, cross-reactive orders, CSV injection guards, audit tamper detection, bookmark round-trip and a clean-pair check on every curated preset.
 - **Audit trail export.** One JSON or CSV file listing every source span (with offsets and negation state) plus every extracted claim and its verdict.
 - **24-hour dose clock and add-on check.** An SVG clock over eight fixed slots, an hour-by-hour ledger, and collision checks for ibuprofen, calcium with iron, diphenhydramine and grapefruit juice (`CRITICALCONTRAINDICATION`, `RENAL_TRIPLE_WHAMMY`, `ABSORPTION_CHELATION`, `SEDATION_STACK`).
@@ -118,18 +118,18 @@ Ten failure probes (negation flagged but not clinically resolved, negation scope
 
 ## Privacy
 
-Everything runs locally as plain ES modules. The Content-Security-Policy sets `connect-src 'none'`, so the page cannot send pasted text anywhere, and it loads no external fonts, scripts or styles. Pasted text is escaped before it is highlighted, so markup in a note shows as text.
+Everything runs locally as plain ES modules. The Content-Security-Policy sets `connect-src 'none'`, so the page cannot send pasted text anywhere, and it loads no external fonts, scripts or styles. Pasted text is escaped before it is highlighted, so markup in a note shows as text. The input areas warn users to paste only synthetic or de-identified text. The default case link omits pasted note and draft text; the separate pasted-text link is reversible and is only for synthetic or de-identified text.
 
 ## Run it and test it
 
 Node 18 or newer, nothing to install.
 
 ```bash
-npm test                 # 527 tests
+npm test                 # 530 tests
 npm run eval             # benchmark report, held-out set included
 npm run eval:check       # regression floors and the ten failure probes
 npm run eval:json        # full machine-readable report
-node scripts/browser-audit.mjs   # headless Chromium audit at 1440x900 and 390x844 (60 checks)
+node scripts/browser-audit.mjs   # headless Chromium audit at 1440x900 and 390x844 (62 checks)
 python3 -m http.server   # then open http://localhost:8000/
 ```
 
@@ -140,7 +140,7 @@ python3 -m http.server   # then open http://localhost:8000/
 | `js/evaluation.js` | Development corpus, negation and claim corpora, held-out set, baselines, failure probes |
 | `js/app.js` | Page controller (escaped rendering, provenance links, claim-check panel, draft audit, safety scorecard, signed exports, bookmarks, evaluation board) |
 | `scripts/browser-audit.mjs` | Zero-dependency CDP audit: both viewports, console/page errors, external requests, overflow, interactions |
-| `tests/` | 527 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM |
+| `tests/` | 530 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM |
 | `video/` | Demo walkthrough steps and narration |
 
 ## License

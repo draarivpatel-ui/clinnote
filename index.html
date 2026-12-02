@@ -187,21 +187,29 @@
             <h3 class="panel-heading">Source note</h3>
             <div class="source-panel-tools">
               <span id="provenance-summary" class="provenance-summary tabular-nums">0 spans</span>
-              <span class="audit-export-group" role="group" aria-label="Download the audit trail and share the case">
+              <span class="audit-export-group" role="group" aria-label="Download the audit trail">
                 <button type="button" id="audit-export-json-btn" class="btn-secondary">JSON audit</button>
                 <button type="button" id="audit-export-csv-btn" class="btn-secondary">CSV audit</button>
                 <button type="button" id="signed-export-json-btn" class="btn-secondary">Signed JSON</button>
                 <button type="button" id="signed-export-csv-btn" class="btn-secondary">Signed CSV</button>
                 <button type="button" id="signed-export-md-btn" class="btn-secondary">Signed MD</button>
-                <button type="button" id="copy-case-link-btn" class="btn-secondary">Copy case link</button>
               </span>
             </div>
           </div>
           <div id="raw-clinical-note-display" class="clinical-note-box mono-text"></div>
           <p class="provenance-hint">Each highlighted span is an exact character range in the note. Hover or focus a span or a glossary row to link the two.</p>
 
+          <div class="share-link-box">
+            <div class="share-link-actions" role="group" aria-label="Copy a case link">
+              <button type="button" id="copy-case-link-btn" class="btn-secondary">Copy case link</button>
+              <button type="button" id="copy-full-case-link-btn" class="btn-secondary">Copy link with pasted text</button>
+            </div>
+            <p class="share-link-warning">The default link omits pasted note and draft text. A pasted-text link is reversible: anyone with it can read those texts. Use synthetic or de-identified text only.</p>
+          </div>
+
           <div class="custom-paste-drawer">
-            <label for="custom-discharge-textarea" class="custom-textarea-label">Paste your own discharge note (stays in this tab)</label>
+            <label for="custom-discharge-textarea" class="custom-textarea-label">Paste your own discharge note</label>
+            <p class="input-caution">Educational use only. Paste synthetic or de-identified text; remove names, dates, record numbers, addresses and phone numbers.</p>
             <textarea
               id="custom-discharge-textarea"
               class="custom-textarea"
@@ -231,7 +239,8 @@
               </div>
             </div>
             <div class="claim-audit-input">
-              <label for="draft-audit-textarea" class="custom-textarea-label">Audit your own draft (optional, stays in this tab)</label>
+              <label for="draft-audit-textarea" class="custom-textarea-label">Audit your own draft (optional)</label>
+              <p class="input-caution">Educational use only. Paste synthetic or de-identified draft text; the check is not clinical advice.</p>
               <textarea
                 id="draft-audit-textarea"
                 class="custom-textarea"
@@ -501,7 +510,7 @@
       <div class="footer-attribution-block">
         <h2 class="footer-heading">Privacy and clinical disclaimer</h2>
         <p class="footer-copy">
-          <strong>100% Client-Side Privacy Architecture (Zero PHI Transmission):</strong> ClinNote executes its entire 145-term clinical NLP de-jargonizer, Flesch-Kincaid readability engine, 24-hour dosing timeline, and pharmacokinetic collision matrix locally inside your browser using pure JavaScript ES modules. A strict <code>Content-Security-Policy</code> with <code>connect-src 'none'</code> guarantees that zero patient health information (PHI) or custom discharge text is ever transmitted to any external server or cloud API.
+          <strong>100% Client-Side Privacy Architecture (Zero PHI Transmission):</strong> ClinNote executes its entire 145-term clinical NLP de-jargonizer, Flesch-Kincaid readability engine, 24-hour dosing timeline, and pharmacokinetic collision matrix locally inside your browser using pure JavaScript ES modules. A strict <code>Content-Security-Policy</code> with <code>connect-src 'none'</code> blocks network transmission of patient health information (PHI) or custom discharge text. The default case link omits pasted text. The separate pasted-text link is reversible, so use it only with synthetic or de-identified text.
         </p>
         <p class="footer-copy">
           <strong>Educational Use &amp; Clinical Disclaimer:</strong> ClinNote is an educational clinical communication workbench. Its rules, readability formulas, and benchmark suite are deterministic and unit tested, but the tool does not diagnose, prescribe, or replace direct physician, pharmacist, or interpreter consultation. The Evaluation drawer documents the conditions under which the engine fails.

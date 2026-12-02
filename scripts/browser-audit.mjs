@@ -213,10 +213,19 @@ async function auditViewport(cdp, origin, vp, label) {
   }
   check(`${label}: signed report verifies`, await cdp.eval(`(() => { const r = window.__clinnoteSignedAudit && window.__clinnoteSignedAudit.report; return !!r && /^[0-9a-f]{64}$/.test(r.signature.digest); })()`));
 
-  // Case link copy.
+  // Case link copy. The default action must not carry the pasted texts.
   await cdp.eval(`document.getElementById('copy-case-link-btn').click()`);
   await new Promise((r) => setTimeout(r, 150));
   check(`${label}: copy case link produces #case= hash`, await cdp.eval(`typeof window.__clinnoteCaseLink === 'string' && window.__clinnoteCaseLink.includes('#case=')`));
+  check(`${label}: default case link omits pasted text`, await cdp.eval(`import('/js/med-safety.js').then((m) => {
+    const link = window.__clinnoteCaseLink || '';
+    const d = m.decodeCaseBookmark(link.slice(link.indexOf('#')));
+    return !!d && d.customText === '' && d.draftText === '';
+  })`, true));
+
+  // The separate pasted-text action is the explicit opt-in used by restore.
+  await cdp.eval(`document.getElementById('copy-full-case-link-btn').click()`);
+  await new Promise((r) => setTimeout(r, 150));
 
   // Bookmark restore: a fragment-only change would not reload, so leave the
   // page entirely first; the textareas must then be repopulated by decode.
