@@ -1,6 +1,6 @@
 # ClinNote
 
-**Live workbench:** [https://aariv.me/clinnote/](https://aariv.me/clinnote/)
+**Live workbench:** [https://aariv.xyz/clinnote/](https://aariv.xyz/clinnote/)
 
 ClinNote turns hospital discharge shorthand into plain English or Spanish, links every explained term back to the exact characters it came from in the original note, marks negated, uncertain, historical and family-history findings, verifies every dose, lab value, date, route, frequency and allergy in the output against the source, lays the doses out on a 24-hour clock, checks four common over-the-counter add-ons for collisions, and prints a bilingual refrigerator schedule. It runs entirely in the browser tab: no server, no account, no network requests, no external fonts or scripts.
 
