@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { locateJargonSpans } from '../js/clinnote-engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -438,4 +439,248 @@ test('W4 DOM 23: Spanish self-test rows render Spanish names', () => {
   doc.fire('click', new FakeElement('lang-es', 'button', { 'data-lang-btn': 'es' }));
   doc.fire('click', doc.getElementById('run-selftests-btn'));
   assert.match(doc.getElementById('selftest-summary').textContent, /comprobaciones aprobadas/);
+});
+
+// ============================ planted error drafts =========================
+
+const seededOf = (context, id) => vm.runInContext(`getPlantedErrorDraft(${JSON.stringify(id)})`, context);
+const plantedChip = (doc, id) => doc.getElementById(`planted-chip-${id}`);
+/* Boot the composed app with a case hash already on the address bar. */
+function bootWithHash(hash) {
+  const doc = buildDocument();
+  const sandbox = {
+    document: doc,
+    window: {
+      print() {}, addEventListener() {},
+      location: { href: `http://clinnote.test/${hash}`, hash },
+      history: { replaceState() {} }
+    },
+    performance: { now: () => 0 },
+    console, Date, JSON, Math, Set, Map, Object, Array, String, Number, Boolean, RegExp, Error,
+    parseInt, parseFloat, isNaN, Uint8Array, Uint32Array,
+    setTimeout: (fn) => 0, clearTimeout: () => {}
+  };
+  sandbox.globalThis = sandbox;
+  const context = vm.createContext(sandbox);
+  const strip = (src) => src
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/^export\s+/gm, '');
+  vm.runInContext(`${strip(engineJs)}\n${strip(evalJs)}\n${strip(medSafetyJs)}\n${strip(appJs)}`, context, { filename: 'clinnote-composed.js' });
+  return { doc, context };
+}
+
+test('W4 DOM 24: markup ships the one-click control, three chips and a hero that leads with the term count', () => {
+  const button = indexHtml.match(/<button[^>]*id="load-planted-error-btn"[^>]*>([^<]*)<\/button>/);
+  assert.ok(button, 'the planted-error button exists');
+  assert.equal(button[1].trim(), 'Planted Error Draft');
+  assert.match(button[0], /aria-pressed="false"/);
+  /* The button sits beside the preset heading, above the workbench. */
+  assert.ok(indexHtml.indexOf('id="load-planted-error-btn"') < indexHtml.indexOf('class="dejargonizer-workbench"'));
+  const chipIds = [...indexHtml.matchAll(/data-planted-error="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(chipIds, ['dose-unit-1000x', 'dropped-negation', 'ibuprofen-blood-thinner']);
+  for (const id of chipIds) assert.ok(indexHtml.includes(`id="planted-chip-${id}"`), id);
+  assert.match(indexHtml, /id="planted-error-status"[^>]*aria-live="polite"/);
+  /* House rule: the title stands alone, so no lead paragraph follows it. */
+  assert.doesNotMatch(indexHtml, /hero-lead/);
+  assert.match(indexHtml, /<h1[^>]*>[^<]*<\/h1>\s*<div class="hero-telemetry-bar"/);
+  const captions = [...indexHtml.matchAll(/<span class="telemetry-caption">([^<]*)<\/span>/g)].map((m) => m[1]);
+  assert.equal(captions.length, 5);
+  assert.equal(captions[0], 'Shorthand terms');
+  assert.match(indexHtml, /<div class="telemetry-cell telemetry-highlight">\s*<span class="telemetry-caption">Shorthand terms<\/span>/);
+  /* The held-out benchmark card lives in the Evaluation section, not the hero. */
+  const glance = indexHtml.indexOf('class="glance-card"');
+  assert.ok(glance > indexHtml.indexOf('id="evaluation"'), 'the benchmark card follows the Evaluation heading');
+  assert.ok(glance > indexHtml.indexOf('class="scenario-selector-section"'), 'the benchmark card is out of the hero');
+  assert.match(indexHtml, /<meta property="og:url" content="https:\/\/aariv\.xyz\/clinnote\/" \/>/);
+});
+
+test('W4 DOM 25: one click on the default view loads the first case and shows its CRITICAL row', () => {
+  const { doc, context } = bootApp();
+  const seeded = seededOf(context, 'dose-unit-1000x');
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /hazard-row-clean/);
+  doc.fire('click', doc.getElementById('load-planted-error-btn'));
+  const list = doc.getElementById('med-safety-list').innerHTML;
+  assert.equal((list.match(/class="hazard-row"/g) || []).length, 1);
+  assert.match(list, /data-band="critical"/);
+  assert.match(list, /data-kind="unit_mismatch"/);
+  assert.match(list, /hazard-sev sev-critical/);
+  assert.match(doc.getElementById('safety-band-row').innerHTML, /overall-critical/);
+  assert.equal(doc.getElementById('draft-audit-textarea').value, seeded.draftEn);
+  assert.equal(doc.getElementById('load-planted-error-btn').getAttribute('aria-pressed'), 'true');
+  assert.equal(doc.getElementById('load-planted-error-btn').textContent, 'Clear planted draft');
+  assert.equal(plantedChip(doc, 'dose-unit-1000x').getAttribute('aria-pressed'), 'true');
+  assert.equal(plantedChip(doc, 'dropped-negation').getAttribute('aria-pressed'), 'false');
+  assert.equal(plantedChip(doc, 'ibuprofen-blood-thinner').getAttribute('aria-pressed'), 'false');
+  assert.match(doc.getElementById('planted-error-status').textContent, /^Loaded: 1000x dose flip\. The scorecard shows what the check caught\.$/);
+  assert.equal(doc.getElementById('custom-discharge-textarea').value, '', 'a case without its own note keeps the preset note');
+});
+
+test('W4 DOM 26: each chip loads its own case, and a case with its own note fills the source box', () => {
+  const { doc, context } = bootApp();
+  const negation = seededOf(context, 'dropped-negation');
+  doc.fire('click', plantedChip(doc, 'dropped-negation'));
+  let list = doc.getElementById('med-safety-list').innerHTML;
+  assert.equal((list.match(/class="hazard-row"/g) || []).length, 1);
+  assert.match(list, /data-kind="negation_flip"/);
+  assert.match(list, /data-band="negation_flip"/);
+  assert.match(doc.getElementById('safety-band-row').innerHTML, /overall-critical/);
+  assert.equal(doc.getElementById('custom-discharge-textarea').value, negation.sourceText);
+  assert.equal(plantedChip(doc, 'dropped-negation').getAttribute('aria-pressed'), 'true');
+  assert.equal(plantedChip(doc, 'dose-unit-1000x').getAttribute('aria-pressed'), 'false');
+  doc.fire('click', plantedChip(doc, 'ibuprofen-blood-thinner'));
+  list = doc.getElementById('med-safety-list').innerHTML;
+  assert.equal((list.match(/class="hazard-row"/g) || []).length, 1);
+  assert.match(list, /data-kind="contraindicated_order"/);
+  assert.match(list, /data-band="critical"/);
+  assert.equal(doc.getElementById('custom-discharge-textarea').value, '', 'the preset note returns');
+});
+
+test('W4 DOM 27: clicking the active control again clears the seeded draft', () => {
+  const { doc } = bootApp();
+  doc.fire('click', plantedChip(doc, 'dropped-negation'));
+  assert.equal(doc.getElementById('custom-discharge-textarea').value.length > 0, true);
+  doc.fire('click', plantedChip(doc, 'dropped-negation'));
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /hazard-row-clean/);
+  assert.equal(doc.getElementById('draft-audit-textarea').value, '');
+  assert.equal(doc.getElementById('custom-discharge-textarea').value, '');
+  assert.equal(doc.getElementById('load-planted-error-btn').getAttribute('aria-pressed'), 'false');
+  assert.equal(doc.getElementById('load-planted-error-btn').textContent, 'Planted Error Draft');
+  for (const seeded of ['dose-unit-1000x', 'dropped-negation', 'ibuprofen-blood-thinner']) {
+    assert.equal(plantedChip(doc, seeded).getAttribute('aria-pressed'), 'false', seeded);
+    assert.equal(plantedChip(doc, seeded).classList.contains('is-active'), false, seeded);
+  }
+});
+
+test('W4 DOM 28: clicking the CRITICAL row highlights the exact source characters it cites', () => {
+  const { doc } = bootApp();
+  doc.fire('click', doc.getElementById('load-planted-error-btn'));
+  const before = doc.getElementById('raw-clinical-note-display').innerHTML;
+  assert.doesNotMatch(before, /prov-evidence/);
+  doc.fire('click', new FakeElement('hz-row-0', 'button', { 'data-hazard-idx': '0' }));
+  const after = doc.getElementById('raw-clinical-note-display').innerHTML;
+  assert.match(after, /<mark class="prov-evidence">Levothyroxine 75 mcg<\/mark>/);
+  assert.equal((after.match(/prov-evidence/g) || []).length, 1);
+  const note = doc.getElementById('raw-clinical-note-display');
+  assert.ok(note.classList.contains('is-jump') || note.classList.contains('is-jump-flash'));
+});
+
+test('W4 DOM 29: an evidence range that is not a lexicon term is wrapped, and one inside a term is not doubled', () => {
+  const { context } = bootApp();
+  const text = 'Administer Levothyroxine 75 mcg PO QAM with water.';
+  const spans = locateJargonSpans(text);
+  /* A dose range that touches no lexicon span gets its own mark. */
+  const dose = { start: text.indexOf('Levothyroxine 75 mcg'), end: text.indexOf('Levothyroxine 75 mcg') + 'Levothyroxine 75 mcg'.length };
+  const wrapped = vm.runInContext(`renderProvenanceNote(${JSON.stringify(text)}, ${JSON.stringify(spans)}, ${JSON.stringify(dose)}).html`, context);
+  assert.match(wrapped, /<mark class="prov-evidence">Levothyroxine 75 mcg<\/mark>/);
+  /* The same text renders plain when no evidence is cited. */
+  const plain = vm.runInContext(`renderProvenanceNote(${JSON.stringify(text)}, ${JSON.stringify(spans)}).html`, context);
+  assert.doesNotMatch(plain, /prov-evidence/);
+  /* A range that cuts through a lexicon term is already selectable as that term. */
+  const term = spans[0];
+  assert.ok(term, 'the fixture needs at least one lexicon span');
+  const overlapping = vm.runInContext(`renderProvenanceNote(${JSON.stringify(text)}, ${JSON.stringify(spans)}, ${JSON.stringify({ start: term.start - 2, end: term.end + 2 })}).html`, context);
+  assert.doesNotMatch(overlapping, /prov-evidence/);
+  assert.match(overlapping, /prov-mark/);
+  /* Out-of-range evidence is ignored rather than throwing. */
+  const outOfRange = vm.runInContext(`renderProvenanceNote(${JSON.stringify(text)}, ${JSON.stringify(spans)}, { start: 5, end: 9999 }).html`, context);
+  assert.doesNotMatch(outOfRange, /prov-evidence/);
+});
+
+test("W4 DOM 30: editing a seeded draft turns it into the user's own draft", () => {
+  const { doc, context } = bootApp();
+  const seeded = seededOf(context, 'dose-unit-1000x');
+  doc.fire('click', doc.getElementById('load-planted-error-btn'));
+  setDraft(doc, `${seeded.draftEn} Call the clinic on Tuesday.`);
+  assert.equal(doc.getElementById('load-planted-error-btn').getAttribute('aria-pressed'), 'false');
+  assert.equal(doc.getElementById('load-planted-error-btn').textContent, 'Planted Error Draft');
+  assert.equal(plantedChip(doc, 'dose-unit-1000x').getAttribute('aria-pressed'), 'false');
+  /* The edited text is still audited, so the planted error is still caught. */
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /unit_mismatch/);
+  assert.match(doc.getElementById('planted-error-status').textContent, /Three example drafts/);
+});
+
+test('W4 DOM 31: switching presets drops the seeded draft instead of re-auditing it against a new note', () => {
+  const { doc } = bootApp();
+  doc.fire('click', doc.getElementById('load-planted-error-btn'));
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /unit_mismatch/);
+  doc.fire('click', doc.querySelector('[data-scenario-tab="t2d-renal-titration"]'));
+  assert.equal(doc.getElementById('draft-audit-textarea').value, '');
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /hazard-row-clean/);
+  assert.equal(doc.getElementById('load-planted-error-btn').getAttribute('aria-pressed'), 'false');
+});
+
+test('W4 DOM 32: a band filter left on another band does not hide the seeded catch', () => {
+  const { doc } = bootApp();
+  doc.getElementById('med-safety-list').setAttribute('data-filter', 'omission');
+  doc.fire('click', doc.getElementById('load-planted-error-btn'));
+  assert.equal(doc.getElementById('med-safety-list').getAttribute('data-filter'), 'all');
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /data-band="critical"/);
+});
+
+test('W4 DOM 33: Spanish mode labels the control, the chips, the status line and the hazard', () => {
+  const { doc } = bootApp();
+  doc.fire('click', new FakeElement('lang-es', 'button', { 'data-lang-btn': 'es' }));
+  assert.equal(doc.getElementById('load-planted-error-btn').textContent, 'Borrador con error plantado');
+  assert.equal(plantedChip(doc, 'dose-unit-1000x').textContent, 'Cambio de dosis de 1000x');
+  assert.equal(plantedChip(doc, 'dropped-negation').textContent, 'Negacion omitida');
+  assert.match(plantedChip(doc, 'ibuprofen-blood-thinner').getAttribute('title'), /La fuente prohibe ibuprofeno/);
+  doc.fire('click', doc.getElementById('load-planted-error-btn'));
+  assert.equal(doc.getElementById('load-planted-error-btn').textContent, 'Quitar el borrador plantado');
+  assert.match(doc.getElementById('planted-error-status').textContent, /^Cargado: Cambio de dosis de 1000x\./);
+  assert.match(doc.getElementById('med-safety-list').innerHTML, /Unidad de dosis distinta/);
+});
+
+test('W4 DOM 34: the default case link omits a seeded draft and the pasted-text link restores it as active', () => {
+  const first = bootApp();
+  const seeded = seededOf(first.context, 'dropped-negation');
+  first.doc.fire('click', plantedChip(first.doc, 'dropped-negation'));
+  first.doc.fire('click', first.doc.getElementById('copy-case-link-btn'));
+  const plain = vm.runInContext('__clinnoteCaseLink', first.context);
+  const plainHash = plain.slice(plain.indexOf('#'));
+  const plainState = vm.runInContext(`decodeCaseBookmark(${JSON.stringify(plainHash)})`, first.context);
+  assert.equal(plainState.draftText, '');
+  assert.equal(plainState.customText, '');
+  const restoredPlain = bootWithHash(plainHash);
+  assert.equal(restoredPlain.doc.getElementById('draft-audit-textarea').value, '');
+  assert.equal(restoredPlain.doc.getElementById('load-planted-error-btn').getAttribute('aria-pressed'), 'false');
+  /* The explicit pasted-text link carries both texts. */
+  first.doc.fire('click', first.doc.getElementById('copy-full-case-link-btn'));
+  const full = vm.runInContext('__clinnoteCaseLink', first.context);
+  const fullHash = full.slice(full.indexOf('#'));
+  const restored = bootWithHash(fullHash);
+  assert.equal(restored.doc.getElementById('draft-audit-textarea').value, seeded.draftEn);
+  assert.equal(restored.doc.getElementById('custom-discharge-textarea').value, seeded.sourceText);
+  assert.equal(plantedChip(restored.doc, 'dropped-negation').getAttribute('aria-pressed'), 'true');
+  assert.equal(restored.doc.getElementById('load-planted-error-btn').textContent, 'Clear planted draft');
+  assert.match(restored.doc.getElementById('med-safety-list').innerHTML, /data-kind="negation_flip"/);
+});
+
+test('W4 DOM 35: a restored link that carries some other draft leaves no seeded case marked active', () => {
+  const first = bootApp();
+  const other = 'Take Levothyroxine 75 mg once daily.';
+  const hash = vm.runInContext(
+    `encodeCaseBookmark({ state: { ...createInitialAppState(), scenarioId: 'hypertensive-thyroid-sync' }, draftText: ${JSON.stringify(other)}, includeText: true })`,
+    first.context
+  );
+  const { doc } = bootWithHash(hash);
+  assert.equal(doc.getElementById('draft-audit-textarea').value, other);
+  assert.equal(doc.getElementById('load-planted-error-btn').getAttribute('aria-pressed'), 'false');
+  assert.equal(doc.getElementById('load-planted-error-btn').textContent, 'Planted Error Draft');
+  for (const id of ['dose-unit-1000x', 'dropped-negation', 'ibuprofen-blood-thinner']) {
+    assert.equal(plantedChip(doc, id).getAttribute('aria-pressed'), 'false', id);
+  }
+});
+
+test('W4 DOM 36: the signed export audits the seeded draft that is on screen', () => {
+  const { doc, context } = bootApp();
+  const seeded = seededOf(context, 'ibuprofen-blood-thinner');
+  doc.fire('click', plantedChip(doc, 'ibuprofen-blood-thinner'));
+  doc.fire('click', doc.getElementById('signed-export-json-btn'));
+  const stored = vm.runInContext('__clinnoteSignedAudit', context);
+  const report = JSON.parse(stored.payload);
+  assert.equal(report.output.text, seeded.draftEn);
+  assert.equal(report.subject.auditedDraft, true);
+  assert.equal(report.subject.scenarioId, 'postop-anticoag-ortho');
+  assert.ok(report.scorecard.critical >= 1);
+  assert.equal(vm.runInContext('verifySignedAudit(__clinnoteSignedAudit.report)', context), true);
 });

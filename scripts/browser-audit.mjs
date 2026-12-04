@@ -247,9 +247,11 @@ async function auditViewport(cdp, origin, vp, label) {
       return !location.hash.includes('Probe');
     })()`));
 
-    // In-page section links scroll without clobbering a #case= bookmark.
+    // In-page section links scroll without clobbering a #case= bookmark. The
+    // page handles every in-page anchor that is not a case link, so the check
+    // uses the same selector and no longer names one link.
     check(`${label}: in-page anchor keeps the #case= hash`, await cdp.eval(`(() => {
-      const a = document.querySelector('a[href="#evaluation-heading"]');
+      const a = document.querySelector('a[href^="#"]:not([href^="#case="])');
       if (!a) return false;
       const before = location.hash;
       a.click();

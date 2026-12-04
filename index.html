@@ -11,7 +11,7 @@
   <meta property="og:title" content="ClinNote | Clinical Discharge De-Jargonizer &amp; Medication Safety Workbench" />
   <meta property="og:description" content="Client-side clinical NLP discharge de-jargonizer, bilingual EN/ES readability analyzer, 24-hour medication collision matrix, and red-flag symptom triage workbench." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://aariv.me/clinnote/" />
+  <meta property="og:url" content="https://aariv.xyz/clinnote/" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ClinNote | Clinical Discharge De-Jargonizer &amp; Medication Safety Workbench" />
   <meta name="twitter:description" content="Client-side clinical NLP discharge de-jargonizer, bilingual EN/ES readability analyzer, 24-hour medication collision matrix, and red-flag symptom triage workbench." />
@@ -72,16 +72,17 @@
     <section class="hero-dossier" aria-labelledby="hero-main-heading">
       <div class="hero-copy-column">
         <h1 id="hero-main-heading" class="hero-heading">Discharge notes, explained term by term.</h1>
-        <p class="hero-lead">
-          ClinNote rewrites dense hospital discharge shorthand (<code>PO BID q12h PRN</code>, <code>eGFR</code>, <code>SpO2</code>) into plain English or Spanish, links every explained term back to the exact characters in the original note, lays the doses out on a 24-hour clock, and checks common over-the-counter add-ons for collisions. Its four preset notes score between Grade 11.5 and 16.2 on the Flesch-Kincaid formula.
-        </p>
 
         <div class="hero-telemetry-bar" role="region" aria-label="Readability telemetry metrics">
+          <div class="telemetry-cell telemetry-highlight">
+            <span class="telemetry-caption">Shorthand terms</span>
+            <strong id="metric-jargon-count" class="telemetry-val tabular-nums">Pending</strong>
+          </div>
           <div class="telemetry-cell">
             <span class="telemetry-caption">Source grade</span>
             <strong id="metric-grade-before" class="telemetry-val tabular-nums">Pending</strong>
           </div>
-          <div class="telemetry-cell telemetry-highlight">
+          <div class="telemetry-cell">
             <span class="telemetry-caption">Output grade</span>
             <strong id="metric-grade-after" class="telemetry-val tabular-nums">Pending</strong>
           </div>
@@ -90,29 +91,21 @@
             <strong id="metric-clarity-gain" class="telemetry-val tabular-nums">Pending</strong>
           </div>
           <div class="telemetry-cell">
-            <span class="telemetry-caption">Lexicon terms</span>
-            <strong id="metric-jargon-count" class="telemetry-val tabular-nums">Pending</strong>
-          </div>
-          <div class="telemetry-cell">
             <span class="telemetry-caption">Syllables per word</span>
             <strong id="metric-syllable-density" class="telemetry-val tabular-nums">Pending</strong>
           </div>
         </div>
+        <p class="audience-note"><strong>Who this is for.</strong> Patients and family caregivers who go home with a discharge note written for the next clinician, and nurses and pharmacists checking which phrases still need explaining. ClinNote rewrites shorthand such as <code>PO BID q12h PRN</code> into plain English or Spanish and links every explained term to the exact characters it came from.</p>
         <p class="metric-method-note">Grades use the English Flesch-Kincaid formula with estimated syllables, including on Spanish text, where they are not validated reading grades. Counts include explained terms kept in parentheses.</p>
       </div>
-
-      <aside class="glance-card" aria-labelledby="glance-heading">
-        <div class="glance-head">
-          <h2 id="glance-heading" class="glance-title">Held-out benchmark</h2>
-          <a class="glance-link" href="#evaluation-heading">Full evaluation</a>
-        </div>
-        <div id="eval-glance" class="glance-body" aria-live="polite"></div>
-      </aside>
     </section>
 
     <section class="scenario-selector-section" aria-labelledby="scenario-selector-heading">
       <div class="section-header-row">
-        <h2 id="scenario-selector-heading" class="section-heading">Preset discharge notes</h2>
+        <div class="scenario-heading-group">
+          <h2 id="scenario-selector-heading" class="section-heading">Preset discharge notes</h2>
+          <button type="button" id="load-planted-error-btn" class="action-btn-primary" aria-pressed="false" title="Load a summary draft with one planted error and show what the safety check catches">Planted Error Draft</button>
+        </div>
         <div class="scenario-meta-strip">
           <span id="active-scenario-code" class="mono-badge tabular-nums">ER-PULM-01</span>
           <span id="active-scenario-dept" class="dept-tag">Pediatric Emergency Department Discharge</span>
@@ -247,6 +240,14 @@
                 rows="2"
                 placeholder="Paste any draft patient summary to check each dose, lab value, date, route, frequency and allergy against the source note. Leave empty to audit this app's own output."
               ></textarea>
+              <div class="planted-error-group" role="group" aria-label="Or load an example draft with a planted error" aria-describedby="planted-error-status">
+                <div class="planted-error-actions">
+                  <button type="button" id="planted-chip-dose-unit-1000x" class="planted-chip" data-planted-error="dose-unit-1000x" aria-pressed="false">1000x dose flip</button>
+                  <button type="button" id="planted-chip-dropped-negation" class="planted-chip" data-planted-error="dropped-negation" aria-pressed="false">Dropped negation</button>
+                  <button type="button" id="planted-chip-ibuprofen-blood-thinner" class="planted-chip" data-planted-error="ibuprofen-blood-thinner" aria-pressed="false">Ibuprofen with a blood thinner</button>
+                </div>
+                <p id="planted-error-status" class="planted-error-status" aria-live="polite">Three example drafts, each with one planted error.</p>
+              </div>
             </div>
             <p id="claim-audit-mode" class="claim-audit-mode"></p>
             <div id="claim-audit-text" class="claim-audit-text" hidden></div>
@@ -361,6 +362,13 @@
         <h2 id="evaluation-heading" class="section-heading">Evaluation</h2>
         <button type="button" id="run-evaluation-btn" class="action-btn-primary">Run benchmark again</button>
       </div>
+
+      <aside class="glance-card" aria-labelledby="glance-heading">
+        <div class="glance-head">
+          <h3 id="glance-heading" class="glance-title">Held-out benchmark</h3>
+        </div>
+        <div id="eval-glance" class="glance-body" aria-live="polite"></div>
+      </aside>
 
       <div class="eval-board">
         <article class="eval-board-card eval-board-main" aria-labelledby="heldout-heading">

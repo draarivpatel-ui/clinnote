@@ -21,7 +21,10 @@ import {
   exportSignedAudit,
   encodeCaseBookmark,
   decodeCaseBookmark,
-  runSelfTests
+  runSelfTests,
+  PLANTED_ERROR_DRAFTS,
+  getPlantedErrorDraft,
+  plantedErrorSource
 } from './med-safety.js';
 import { runEvaluation, evaluateHeldOut } from './evaluation.js';
 
@@ -31,6 +34,8 @@ let lastClaimCheck = { results: [], total: 0, supported: 0, unsupported: 0, prec
 let lastSafety = { hazards: [], counts: { critical: 0, omission: 0, negation_flip: 0, unsupported: 0, grounded: 0 }, overall: 'grounded', claimsChecked: 0 };
 let lastView = null;
 let draftAuditText = '';
+/* Id of the seeded planted-error case on screen; null for a user's own draft. */
+let plantedErrorId = null;
 
 function escapeHtml(raw) {
   return String(raw || '')
@@ -43,28 +48,56 @@ function escapeHtml(raw) {
 
 const MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
+/** A character range that really lies inside the text, or null. */
+function validSpan(text, span) {
+  if (!span || !Number.isInteger(span.start) || !Number.isInteger(span.end)) return null;
+  return span.start >= 0 && span.end > span.start && span.end <= text.length ? span : null;
+}
+
 /**
  * Source note as markup: plain text is escaped, and every lexicon span becomes a
  * numbered, focusable <mark> carrying its term id and exact character range.
  * Overlapping spans (none occur with the current lexicon) are skipped, never merged.
+ * An optional evidence range that is not a lexicon term (a dose such as
+ * "75 mcg") is wrapped in a plain <mark> so a hazard row can select the exact
+ * characters it cites.
  */
-function renderProvenanceNote(text, spans) {
+function renderProvenanceNote(text, spans, evidenceSpan = null) {
   const source = String(text || '');
+  const list = Array.isArray(spans) ? spans : [];
   const kept = [];
   let html = '';
   let cursor = 0;
-  for (const span of spans || []) {
+  let evidence = validSpan(source, evidenceSpan);
+  /* Evidence that cuts through a lexicon span is already selectable as that
+     span, so it is not wrapped a second time. */
+  if (evidence && list.some((span) => span.start < evidence.end && span.end > evidence.start)) {
+    evidence = null;
+  }
+  const emitPlain = (from, to) => {
+    if (to <= from) return;
+    const cuts = [from];
+    if (evidence && evidence.start > from && evidence.start < to) cuts.push(evidence.start);
+    if (evidence && evidence.end > from && evidence.end < to) cuts.push(evidence.end);
+    cuts.push(to);
+    for (let i = 0; i < cuts.length - 1; i += 1) {
+      const piece = escapeHtml(source.slice(cuts[i], cuts[i + 1]));
+      const cited = evidence && cuts[i] >= evidence.start && cuts[i + 1] <= evidence.end;
+      html += cited ? `<mark class="prov-evidence">${piece}</mark>` : piece;
+    }
+  };
+  for (const span of list) {
     if (span.start < cursor) continue;
     kept.push(span);
     const n = kept.length;
-    html += escapeHtml(source.slice(cursor, span.start));
+    emitPlain(cursor, span.start);
     const negCls = span.negated ? ' is-negated' : '';
     const uncCls = !span.negated && span.certainty === 'uncertain' ? ' is-uncertain' : '';
     const scopeText = scopeLabel(span);
     html += `<mark class="prov-mark${negCls}${uncCls}" data-term-id="${escapeHtml(span.id)}" data-span-index="${n}" data-start="${span.start}" data-end="${span.end}" tabindex="0" title="${escapeHtml(`${span.term}: characters ${span.start} to ${span.end}${scopeText ? ` (${scopeText})` : ''}`)}"><span class="prov-index" aria-hidden="true">${n}</span>${escapeHtml(span.text)}</mark>`;
     cursor = span.end;
   }
-  html += escapeHtml(source.slice(cursor));
+  emitPlain(cursor, source.length);
   return { html, kept };
 }
 
@@ -331,6 +364,15 @@ function renderSafetyPanel(safety, isEs) {
   updateSafetyEmptyState();
 }
 
+/** Re-render the source note with an exact evidence highlight; returns the mark. */
+function renderEvidenceHighlight(span) {
+  if (!lastView) return null;
+  const provenance = renderProvenanceNote(lastView.rawClinicalNote, lastView.sourceSpans, span);
+  setHtml('raw-clinical-note-display', provenance.html);
+  const noteBox = document.getElementById('raw-clinical-note-display');
+  return noteBox && typeof noteBox.querySelector === 'function' ? noteBox.querySelector('.prov-evidence') : null;
+}
+
 /** Jump from a hazard row to its evidence span in the source note. */
 function jumpToHazardSource(idx) {
   const h = (lastSafety.hazards || [])[idx];
@@ -343,17 +385,21 @@ function jumpToHazardSource(idx) {
   if (!noteBox) return;
   let target = null;
   const spans = h && Array.isArray(h.sourceSpans) ? h.sourceSpans : [];
-  if (spans.length > 0) {
-    const s = spans[0];
+  const s = validSpan(lastView ? lastView.rawClinicalNote : '', spans[0]);
+  if (s) {
     const marks = document.querySelectorAll('[data-start]');
     for (const el of marks) {
       const ms = Number(el.getAttribute('data-start'));
       const me = Number(el.getAttribute('data-end'));
-      if (Number.isFinite(ms) && Number.isFinite(me) && ms <= s.end && me >= s.start) {
+      if (Number.isFinite(ms) && Number.isFinite(me) && ms < s.end && me > s.start) {
         target = el;
         break;
       }
     }
+    /* A lexicon term is already a highlighted span. Other evidence, such as a
+       dose or a drug named only in a warning, gets an exact highlight of its
+       own so the jump selects the characters the row cites. */
+    if (!target) target = renderEvidenceHighlight(s);
   }
   const host = target || noteBox;
   if (typeof host.scrollIntoView === 'function') {
@@ -462,6 +508,9 @@ function restoreCaseFromHash() {
     selectedSymptomIds: data.selectedSymptomIds
   };
   draftAuditText = data.draftText;
+  /* The restored draft is a seeded case only when its text is exactly the
+     seeded draft; anything else is the user's own draft. */
+  plantedErrorId = (PLANTED_ERROR_DRAFTS.find((seeded) => seeded.draftEn === draftAuditText) || {}).id || null;
   const customInput = document.getElementById('custom-discharge-textarea');
   if (customInput) customInput.value = data.customText || '';
   const draftInput = document.getElementById('draft-audit-textarea');
@@ -889,9 +938,90 @@ function setActiveEvalTab(tabName, focusTab = false) {
   }
 }
 
+/* Planted error drafts --------------------------------------------------
+   A seeded case is a one-click demo of the safety check. Loading one selects
+   its preset, supplies its own source note when the case ships one, fills the
+   draft and brings the scorecard into view. A seeded draft belongs to its
+   case, so it is dropped, never re-audited, whenever the note changes. */
+
+function dropPlantedError() {
+  if (!plantedErrorId) return;
+  plantedErrorId = null;
+  draftAuditText = '';
+  const draftInput = document.getElementById('draft-audit-textarea');
+  if (draftInput) draftInput.value = '';
+}
+
+function loadPlantedError(seeded) {
+  if (!seeded) return;
+  appState = applyAppAction(appState, { type: 'SELECT_SCENARIO', scenarioId: seeded.scenarioId });
+  const ownSource = typeof seeded.sourceText === 'string' && seeded.sourceText.trim().length > 0;
+  const sourceText = plantedErrorSource(seeded);
+  if (ownSource) {
+    appState = applyAppAction(appState, { type: 'SET_CUSTOM_TEXT', text: sourceText });
+  }
+  const customInput = document.getElementById('custom-discharge-textarea');
+  if (customInput) customInput.value = ownSource ? sourceText : '';
+  draftAuditText = seeded.draftEn;
+  const draftInput = document.getElementById('draft-audit-textarea');
+  if (draftInput) draftInput.value = draftAuditText;
+  plantedErrorId = seeded.id;
+  /* The demo must show its catch even if an earlier band filter is still set. */
+  const hazardList = document.getElementById('med-safety-list');
+  if (hazardList) hazardList.setAttribute('data-filter', 'all');
+  renderApp();
+  const card = document.getElementById('safety-scorecard');
+  if (card && typeof card.scrollIntoView === 'function') {
+    card.scrollIntoView({ block: 'center' });
+  }
+}
+
+function clearPlantedError() {
+  const seeded = getPlantedErrorDraft(plantedErrorId);
+  dropPlantedError();
+  /* A case that shipped its own note puts the preset's note back. */
+  if (seeded && seeded.sourceText) {
+    appState = applyAppAction(appState, { type: 'SET_CUSTOM_TEXT', text: '' });
+    const customInput = document.getElementById('custom-discharge-textarea');
+    if (customInput) customInput.value = '';
+  }
+  renderApp();
+}
+
+function renderPlantedErrorControls(isEs) {
+  const active = getPlantedErrorDraft(plantedErrorId);
+  const button = document.getElementById('load-planted-error-btn');
+  if (button) {
+    button.setAttribute('aria-pressed', String(Boolean(active)));
+    button.textContent = active
+      ? (isEs ? 'Quitar el borrador plantado' : 'Clear planted draft')
+      : (isEs ? 'Borrador con error plantado' : 'Planted Error Draft');
+  }
+  for (const seeded of PLANTED_ERROR_DRAFTS) {
+    const chip = document.getElementById(`planted-chip-${seeded.id}`);
+    if (!chip) continue;
+    const on = Boolean(active) && active.id === seeded.id;
+    chip.textContent = isEs ? seeded.labelEs : seeded.labelEn;
+    chip.setAttribute('aria-pressed', String(on));
+    chip.setAttribute('title', isEs ? seeded.plantedEs : seeded.plantedEn);
+    chip.classList.toggle('is-active', on);
+  }
+  const status = document.getElementById('planted-error-status');
+  if (status) {
+    status.textContent = active
+      ? (isEs
+        ? `Cargado: ${active.labelEs}. El marcador muestra lo que la comprobacion encontro.`
+        : `Loaded: ${active.labelEn}. The scorecard shows what the check caught.`)
+      : (isEs
+        ? 'Tres borradores de ejemplo, cada uno con un error plantado.'
+        : 'Three example drafts, each with one planted error.');
+  }
+}
+
 function renderApp() {
   const view = buildUiViewState(appState);
   const isEs = Object.is(view.lang, 'es');
+  renderPlantedErrorControls(isEs);
 
   const printButton = document.getElementById('print-fridge-sheet-btn');
   if (printButton) {
@@ -1289,10 +1419,26 @@ function bindEvents() {
       if (customInput) {
         customInput.value = '';
       }
+      dropPlantedError();
       dispatch({
         type: 'SELECT_SCENARIO',
         scenarioId: scenarioBtn.getAttribute('data-scenario-tab')
       });
+      return;
+    }
+
+    const plantedBtn = event.target.closest('#load-planted-error-btn');
+    if (plantedBtn) {
+      if (plantedErrorId) clearPlantedError();
+      else loadPlantedError(PLANTED_ERROR_DRAFTS[0]);
+      return;
+    }
+
+    const plantedChip = event.target.closest('[data-planted-error]');
+    if (plantedChip) {
+      const id = plantedChip.getAttribute('data-planted-error');
+      if (plantedErrorId === id) clearPlantedError();
+      else loadPlantedError(getPlantedErrorDraft(id));
       return;
     }
 
@@ -1320,6 +1466,7 @@ function bindEvents() {
       if (customInput) {
         customInput.value = '';
       }
+      dropPlantedError();
       dispatch({
         type: 'SET_CUSTOM_TEXT',
         text: ''
@@ -1335,6 +1482,7 @@ function bindEvents() {
       if (customInput) {
         customInput.value = sampleText;
       }
+      dropPlantedError();
       dispatch({
         type: 'SET_CUSTOM_TEXT',
         text: sampleText
@@ -1522,6 +1670,7 @@ function bindEvents() {
       const target = tabs[next];
       const customInput = document.getElementById('custom-discharge-textarea');
       if (customInput) customInput.value = '';
+      dropPlantedError();
       dispatch({
         type: 'SELECT_SCENARIO',
         scenarioId: target.getAttribute('data-scenario-tab')
@@ -1558,6 +1707,9 @@ function bindEvents() {
   if (draftInput) {
     draftInput.addEventListener('input', (event) => {
       draftAuditText = event.target.value || '';
+      /* Editing a seeded draft turns it into the user's own draft. */
+      const seeded = getPlantedErrorDraft(plantedErrorId);
+      if (!seeded || seeded.draftEn !== draftAuditText) plantedErrorId = null;
       renderApp();
     });
   }

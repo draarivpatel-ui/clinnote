@@ -8,12 +8,13 @@ ClinNote turns hospital discharge shorthand into plain English or Spanish, links
 
 ## The problem
 
-A discharge note is written for the next clinician, not for the family driving home. The four preset notes in this app score between Grade 11.5 and 16.2 on the Flesch-Kincaid formula and carry 12 to 15 shorthand terms each (`PO`, `BID`, `q12h`, `PRN`, `eGFR`, `SpO2`, `melena`). A missed `PRN` or an over-the-counter ibuprofen taken with a blood thinner is a real safety problem at home.
+A discharge note is written for the next clinician, not for the family driving home. The four preset notes in this app score between Grade 11.5 and 16.0 on the Flesch-Kincaid formula and carry 13 to 17 shorthand terms each (`PO`, `BID`, `q12h`, `PRN`, `eGFR`, `SpO2`, `melena`). A missed `PRN` or an over-the-counter ibuprofen taken with a blood thinner is a real safety problem at home.
 
 ## What it does
 
 - **Term-by-term explanation with provenance.** A 145-entry bilingual lexicon finds shorthand and medical terms. Every hit becomes a numbered highlight in the source note, and the glossary row for that term lists the exact character range of each occurrence (for example `PO 99 to 101`). Hovering or focusing a highlight lights up its glossary row and the other way round, so a reviewer can check every explanation against the original text in one glance.
-- **Readability telemetry.** Source and output Flesch-Kincaid grades, signed score change, remaining lexicon terms and syllables per word, all measured on the exact paragraph shown.
+- **Readability telemetry.** Shorthand terms before and after, source and output Flesch-Kincaid grades, signed score change and syllables per word, all measured on the exact paragraph shown.
+- **Planted Error Draft.** One button beside the preset tabs loads an example draft that is a preset's own plain text with one planted error. Three cases ship: a 1000x dose flip (the source orders 75 mcg and the draft writes 75 mg), a dropped negation and ibuprofen added beside a blood thinner. Each turns the scorecard to `CRITICAL` with exactly one hazard row, and clicking that row selects the exact characters in the source that show the error. The preset's own text on the same source shows no hazard.
 - **Four preset discharge notes** (pediatric asthma, type 2 diabetes with CKD, knee replacement with a blood thinner, hypertension with thyroid replacement), each with curated English and Spanish text, labs and vitals.
 - **Negation detection with real scope rules.** A NegEx-style pass over each found term handles single-word cues (`no`, `denies`, `without`), multi-word cues (`no history of`, `rules out`, `negative for`), postposed charting (`dyspnea denied`, `dyspnea was ruled out`, `dyspnea: negative`), bare comma lists (`denies melena, hemoptysis, dyspnea`), and pseudo-negations (`not ruled out`, `cannot rule out`). Scope stops at sentence ends, colons, semicolons and termination words like `but`, so `Answer: no. Dyspnea persists.` is not wrongly negated. Negated spans and glossary chips are marked in amber.
 - **Context scope beyond negation.** A ConText-style pass classifies every found span on three axes: certainty (`affirmed`, `negated`, `uncertain` for `possible`, `suspected`, `rule out`, `evaluate for`), temporality (`current`, `historical` for `history of`, `h/o`, `prior`, `remote`, year references) and experiencer (`patient`, `family` for `family history of`, `mother had`, `father with`). Family-history scope crosses comma lists, so `family history of MI, diabetes, COPD` marks all three. Uncertain spans get a distinct tint; every scope label shows in the glossary chips, audit trail and CSV export.
@@ -125,7 +126,7 @@ Everything runs locally as plain ES modules. The Content-Security-Policy sets `c
 Node 18 or newer, nothing to install.
 
 ```bash
-npm test                 # 530 tests
+npm test                 # 554 tests
 npm run eval             # benchmark report, held-out set included
 npm run eval:check       # regression floors and the ten failure probes
 npm run eval:json        # full machine-readable report
@@ -140,7 +141,7 @@ python3 -m http.server   # then open http://localhost:8000/
 | `js/evaluation.js` | Development corpus, negation and claim corpora, held-out set, baselines, failure probes |
 | `js/app.js` | Page controller (escaped rendering, provenance links, claim-check panel, draft audit, safety scorecard, signed exports, bookmarks, evaluation board) |
 | `scripts/browser-audit.mjs` | Zero-dependency CDP audit: both viewports, console/page errors, external requests, overflow, interactions |
-| `tests/` | 530 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM |
+| `tests/` | 554 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM, planted error drafts |
 | `video/` | Demo walkthrough steps and narration |
 
 ## License

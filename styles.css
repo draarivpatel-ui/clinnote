@@ -278,9 +278,9 @@ code {
 .workbench-shell {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 28px 24px 64px;
+  padding: 14px 24px 64px;
   display: grid;
-  gap: 28px;
+  gap: 14px;
 }
 
 .workbench-shell > section {
@@ -319,16 +319,26 @@ code {
 
 /* Hero -------------------------------------------------------------- */
 
+/* The hero holds the title, the audience note beside it and the telemetry
+   row, so the workbench starts on the first screen. The benchmark summary
+   lives in the Evaluation section. */
 .hero-dossier {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
-  gap: 24px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .hero-copy-column {
   min-width: 0;
-  padding: 30px 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  grid-template-areas:
+    'heading audience'
+    'telemetry telemetry'
+    'method method';
+  align-items: end;
+  column-gap: 40px;
+  row-gap: 10px;
+  padding: 14px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -336,23 +346,27 @@ code {
 }
 
 .hero-heading {
-  font-size: clamp(2rem, 1.4rem + 2.4vw, 3.1rem);
+  grid-area: heading;
+  margin: 0;
+  font-size: clamp(1.9rem, 1.4rem + 2vw, 2.7rem);
   line-height: 1.06;
   font-weight: 750;
   letter-spacing: -0.035em;
   max-width: 19ch;
 }
 
-.hero-lead {
-  margin-top: 16px;
-  max-width: 66ch;
+/* Who the tool serves. It sits beside the title, never under it. */
+.audience-note {
+  grid-area: audience;
+  margin: 0;
   color: var(--ink-2);
-  font-size: 1.02rem;
-  line-height: 1.65;
+  font-size: 0.92rem;
+  line-height: 1.5;
 }
 
 .hero-telemetry-bar {
-  margin-top: 24px;
+  grid-area: telemetry;
+  margin-top: 4px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   border: 1px solid var(--line);
@@ -365,9 +379,9 @@ code {
 .telemetry-cell {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: var(--surface-sunk);
 }
 
@@ -390,19 +404,24 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* The shorthand count is the first and largest hero figure. */
 .telemetry-highlight .telemetry-val {
   color: var(--accent-ink);
+  font-size: 1.3rem;
+  line-height: 1.2;
 }
 
 .metric-method-note {
-  margin-top: 12px;
+  grid-area: method;
+  margin-top: 0;
   font-size: 0.8rem;
+  line-height: 1.4;
   color: var(--ink-3);
-  max-width: 72ch;
 }
 
 .glance-card {
   min-width: 0;
+  max-width: 760px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -424,13 +443,7 @@ code {
   color: #FFFFFF;
   font-size: 1.02rem;
   font-weight: 700;
-}
-
-.glance-link {
-  color: #8FE0CC;
-  font-size: 0.84rem;
-  font-weight: 600;
-  text-underline-offset: 3px;
+  margin: 0;
 }
 
 .glance-body {
@@ -576,6 +589,18 @@ code {
 
 /* Scenarios --------------------------------------------------------- */
 
+/* The preset heading shares its row with the one-click planted-error demo. */
+.scenario-heading-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.scenario-selector-section .section-header-row {
+  margin-bottom: 10px;
+}
+
 .scenario-meta-strip {
   display: inline-flex;
   align-items: center;
@@ -606,9 +631,9 @@ code {
 .scenario-tab-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  padding: 16px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -631,20 +656,20 @@ code {
 .tab-title {
   font-size: 0.94rem;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .tab-sub {
   font-size: 0.75rem;
   color: var(--ink-3);
-  line-height: 1.45;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 /* Workbench --------------------------------------------------------- */
 
 .dejargonizer-workbench {
-  padding: 26px;
+  padding: 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -654,8 +679,8 @@ code {
 .dossier-banner {
   display: grid;
   gap: 4px;
-  padding-bottom: 18px;
-  margin-bottom: 20px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -668,6 +693,50 @@ code {
 .dossier-context {
   color: var(--ink-2);
   font-size: 0.94rem;
+}
+
+/* Planted error drafts: one-click demo cases ------------------------ */
+
+.planted-error-group {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.planted-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A pressed chip changes state at once. A colour transition here keeps the
+   previous state on screen for the first frames after a click, so a capture
+   taken right after loading a case can show the wrong chip as active. */
+.planted-chip {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 600 0.86rem/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.planted-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.planted-chip[aria-pressed='true'] {
+  border-color: var(--danger);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.planted-error-status {
+  font-size: 0.8rem;
+  color: var(--ink-3);
 }
 
 .translation-split-grid {
@@ -1890,6 +1959,17 @@ code {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Narrow screens stack the hero: title, telemetry, audience note, method. */
+  .hero-copy-column {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'heading'
+      'telemetry'
+      'audience'
+      'method';
+    row-gap: 14px;
+  }
+
   .scenario-tabs-grid,
   .otc-toggles-grid,
   .schedule-slots-grid,
@@ -2328,6 +2408,19 @@ code {
 /* Click-to-jump flash on the source span or note box ------------------- */
 
 .prov-mark.is-jump {
+  background: var(--link-tint);
+  color: var(--link);
+  box-shadow: inset 0 -2px 0 var(--link-line), 0 0 0 3px var(--link-line);
+}
+
+/* Exact evidence that is not a lexicon term (a dose, a drug named only in a
+   warning). Unhighlighted until a hazard row cites it. */
+.prov-evidence {
+  background: none;
+  color: inherit;
+}
+
+.prov-evidence.is-jump {
   background: var(--link-tint);
   color: var(--link);
   box-shadow: inset 0 -2px 0 var(--link-line), 0 0 0 3px var(--link-line);

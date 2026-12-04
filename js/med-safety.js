@@ -1383,18 +1383,22 @@ const CLAIM_FLAG_KIND = {
   'invalid-claim': { kind: 'unsupported_claim', band: 'unsupported', severity: 'moderate', titleEn: 'Unsupported claim', titleEs: 'Afirmacion sin respaldo' }
 };
 
-function mapClaimFlag(result, seqRef) {
+function mapClaimFlag(result, seqRef, src = '') {
   const claim = result.claim || {};
   const meta = CLAIM_FLAG_KIND[result.reason] || CLAIM_FLAG_KIND.unsupported;
   let band = meta.band;
   let kind = meta.kind;
   let severity = meta.severity;
+  /* A take-order whose only source mentions sit in a do-not-take clause is a
+     contraindicated order. The verifier already located those mentions. */
+  let avoidOrder = false;
   if (result.reason === 'unbacked_medication'
     && result.detail && result.detail.context === 'avoid'
     && result.claim && result.claim.context !== 'avoid') {
     band = 'critical';
     kind = 'contraindicated_order';
     severity = 'critical';
+    avoidOrder = true;
   }
   /* A route or frequency the source never states is unbacked, not a
      flip: nothing exists to invert. */
@@ -1415,6 +1419,12 @@ function mapClaimFlag(result, seqRef) {
   const foundSpans = (result.found || [])
     .filter((f) => f && f.span)
     .map((f) => ({ start: f.span.start, end: f.span.end }));
+  const sourceSpans = foundSpans.length
+    ? foundSpans
+    : avoidOrder && Array.isArray(result.spans)
+      ? result.spans.filter((s) => s && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 0 && s.end > s.start)
+      : [];
+  const ordered = claim.raw || claim.subject || '';
   return hazard({
     id: `hz-claim-${seqRef.n}`,
     kind,
@@ -1422,12 +1432,16 @@ function mapClaimFlag(result, seqRef) {
     band,
     claimIndex: claim.index,
     draftSpan: claim.index !== undefined ? { start: claim.index, end: claim.index + (claim.raw ? claim.raw.length : 0) } : null,
-    sourceSpans: foundSpans,
+    sourceSpans,
     titleEn: titleOverride ? titleOverride.en : meta.titleEn,
     titleEs: titleOverride ? titleOverride.es : meta.titleEs,
-    detailEn: result.detail && result.detail.message ? result.detail.message : `Claim "${claim.raw || ''}" is not supported by the source note.`,
-    detailEs: result.detail && result.detail.messageEs ? result.detail.messageEs : `La afirmacion "${claim.raw || ''}" no tiene respaldo en la nota fuente.`,
-    evidence: foundSpans.length ? '' : ''
+    detailEn: avoidOrder
+      ? `The draft orders ${ordered}, but the source does not order it; the source lists it among medicines to avoid.`
+      : result.detail && result.detail.message ? result.detail.message : `Claim "${claim.raw || ''}" is not supported by the source note.`,
+    detailEs: avoidOrder
+      ? `El borrador ordena ${ordered}, pero la fuente no lo ordena: lo enumera entre los medicamentos que se deben evitar.`
+      : result.detail && result.detail.messageEs ? result.detail.messageEs : `La afirmacion "${claim.raw || ''}" no tiene respaldo en la nota fuente.`,
+    evidence: avoidOrder && sourceSpans.length ? excerptAround(src, sourceSpans[0]) : ''
   });
 }
 
@@ -1498,12 +1512,12 @@ export function analyzeMedSafety(sourceText, generatedText, claimReport) {
       const fKey = claimSubjectKey(folded);
       const srcMeds = srcClaims.filter((c) => c.type === 'medication' && subjectKeysCompatible(claimSubjectKey(c), fKey));
       if (srcMeds.length === 0) {
-        entries.push(mapClaimFlag({ claim: folded, reason: 'unbacked_medication', supported: false, detail: {}, found: [] }, seqRef));
+        entries.push(mapClaimFlag({ claim: folded, reason: 'unbacked_medication', supported: false, detail: {}, found: [] }, seqRef, src));
         return;
       }
       if (folded.value === null || folded.value === undefined) { grounded += 1; return; }
       if (srcMeds.some((s) => s.value === folded.value)) { grounded += 1; return; }
-      entries.push(mapClaimFlag({ claim: folded, reason: 'dosage-mismatch', supported: false, detail: {}, found: [] }, seqRef));
+      entries.push(mapClaimFlag({ claim: folded, reason: 'dosage-mismatch', supported: false, detail: {}, found: [] }, seqRef, src));
       return;
     }
     /* "Once daily at bedtime" fails the strict check for the once-daily
@@ -1557,7 +1571,7 @@ export function analyzeMedSafety(sourceText, generatedText, claimReport) {
           && (!c.unit || !r.claim.unit || String(c.unit).toLowerCase() === String(r.claim.unit).toLowerCase()));
       flagResult = { ...r, reason: doseBacked ? 'unlinked-dose' : 'dosage-mismatch' };
     }
-    entries.push(mapClaimFlag(flagResult, seqRef));
+    entries.push(mapClaimFlag(flagResult, seqRef, src));
   });
   const counts = { critical: 0, omission: 0, negation_flip: 0, unsupported: 0, grounded };
   for (const e of entries) {
@@ -2126,4 +2140,63 @@ export function runSelfTests() {
     }
     return { id: def.id, nameEn: def.nameEn, nameEs: def.nameEs, pass, detail };
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Planted error drafts: one-click demo cases                           */
+/* ------------------------------------------------------------------ */
+
+/* Each case pairs a source note with a draft that carries exactly one
+   planted error, so the scorecard shows that catch and nothing else. The
+   drafts are the preset's curated plain text with the single change named in
+   plantedEn, which keeps every other claim grounded in the source. A case
+   with an empty sourceText audits the preset's own note; a case that needs a
+   wording the presets lack (a negated finding) ships its own synthetic note. */
+export const PLANTED_ERROR_DRAFTS = [
+  {
+    id: 'dose-unit-1000x',
+    scenarioId: 'hypertensive-thyroid-sync',
+    sourceText: '',
+    labelEn: '1000x dose flip',
+    labelEs: 'Cambio de dosis de 1000x',
+    plantedEn: 'The source orders Levothyroxine 75 mcg. The draft writes 75 mg.',
+    plantedEs: 'La fuente ordena Levotiroxina 75 mcg. El borrador escribe 75 mg.',
+    expectedKind: 'unit_mismatch',
+    draftEn: 'You are following up for high blood pressure and low thyroid hormone. Take Levothyroxine 75 mg by mouth every morning on an empty stomach 60 minutes before meals with plain water only. Adjust the dose step by step with Amlodipine 5 mg by mouth once every day for blood pressure control. Take Calcium Carbonate 600 mg by mouth twice a day (lunch and dinner), keeping at least a 4-hour gap after Levothyroxine to prevent mineral binding in the stomach that blocks medicine absorption and poor medicine absorption in the stomach. Check your blood pressure at home and watch for dizziness from a blood pressure drop when standing up (orthostatic hypotension) or fainting or passing out.'
+  },
+  {
+    id: 'dropped-negation',
+    scenarioId: 'postop-anticoag-ortho',
+    sourceText: 'Post-op total knee arthroplasty DVT prophylaxis and analgesia protocol. Administer Apixaban 2.5 mg PO BID q12h for venous thromboembolism anticoagulation prophylaxis. Administer two immediate-release Acetaminophen 325 mg tablets (650 mg total) PO q6h PRN pain, not to exceed 3,000 mg of Acetaminophen in 24 hours, and Oxycodone 5 mg PO q6h PRN severe pain. No dyspnea at rest. OTC NSAIDs (Ibuprofen, Naproxen, Aspirin) are strictly contraindicated alongside Apixaban due to major hemorrhage risk. Monitor closely for melena, hemoptysis, or refractory epistaxis.',
+    labelEn: 'Dropped negation',
+    labelEs: 'Negacion omitida',
+    plantedEn: 'The source says "No dyspnea at rest." The draft says the patient has it.',
+    plantedEs: 'La fuente dice "No dyspnea at rest". El borrador afirma que el paciente lo tiene.',
+    expectedKind: 'negation_flip',
+    draftEn: 'You are recovering from knee joint replacement surgery. Take Apixaban 2.5 mg by mouth twice a day (morning and evening) every 12 hours as blood-thinning treatment to prevent clots. Take two immediate-release Acetaminophen 325 mg tablets (650 mg total) by mouth at least 6 hours apart only as needed for mild-to-moderate pain. Do not exceed 3,000 mg in 24 hours. Take Oxycodone 5 mg by mouth every 6 hours only as needed for severe pain. Over-the-counter NSAID pain relievers (Ibuprofen, Naproxen, Aspirin) are unsafe to combine or use with Apixaban because they can cause dangerous stomach or surgical bleeding. Go to the Emergency Department immediately for dark tarry stools caused by stomach bleeding, coughing up blood, or a nosebleed that does not stop easily. You have shortness of breath (dyspnea) at rest.'
+  },
+  {
+    id: 'ibuprofen-blood-thinner',
+    scenarioId: 'postop-anticoag-ortho',
+    sourceText: '',
+    labelEn: 'Ibuprofen with a blood thinner',
+    labelEs: 'Ibuprofeno con un anticoagulante',
+    plantedEn: 'The source forbids ibuprofen with Apixaban. The draft adds it for pain.',
+    plantedEs: 'La fuente prohibe ibuprofeno con Apixaban. El borrador lo agrega para el dolor.',
+    expectedKind: 'contraindicated_order',
+    draftEn: 'You are recovering from knee joint replacement surgery. Take Apixaban 2.5 mg by mouth twice a day (morning and evening) every 12 hours as blood-thinning treatment to prevent clots. Take two immediate-release Acetaminophen 325 mg tablets (650 mg total) by mouth at least 6 hours apart only as needed for mild-to-moderate pain. Do not exceed 3,000 mg in 24 hours. Take Oxycodone 5 mg by mouth every 6 hours only as needed for severe pain. Over-the-counter NSAID pain relievers (Ibuprofen, Naproxen, Aspirin) are unsafe to combine or use with Apixaban because they can cause dangerous stomach or surgical bleeding. Go to the Emergency Department immediately for dark tarry stools caused by stomach bleeding, coughing up blood, or a nosebleed that does not stop easily. For mild pain you may also take Ibuprofen 200 mg by mouth every 6 hours as needed.'
+  }
+];
+
+/** The source note a planted-error case is audited against. */
+export function plantedErrorSource(seeded) {
+  if (!seeded) return '';
+  if (typeof seeded.sourceText === 'string' && seeded.sourceText.trim()) return seeded.sourceText;
+  const scenario = getScenarioById(seeded.scenarioId);
+  return scenario ? scenario.rawClinicalNote : '';
+}
+
+/** The seeded case with this id, or null. */
+export function getPlantedErrorDraft(id) {
+  return PLANTED_ERROR_DRAFTS.find((seeded) => seeded.id === id) || null;
 }
