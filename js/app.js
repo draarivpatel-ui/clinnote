@@ -36,6 +36,7 @@ let lastView = null;
 let draftAuditText = '';
 /* Id of the seeded planted-error case on screen; null for a user's own draft. */
 let plantedErrorId = null;
+let judgeDemoActive = false;
 
 function escapeHtml(raw) {
   return String(raw || '')
@@ -952,7 +953,7 @@ function dropPlantedError() {
   if (draftInput) draftInput.value = '';
 }
 
-function loadPlantedError(seeded) {
+function loadPlantedError(seeded, { scroll = true } = {}) {
   if (!seeded) return;
   appState = applyAppAction(appState, { type: 'SELECT_SCENARIO', scenarioId: seeded.scenarioId });
   const ownSource = typeof seeded.sourceText === 'string' && seeded.sourceText.trim().length > 0;
@@ -971,7 +972,7 @@ function loadPlantedError(seeded) {
   if (hazardList) hazardList.setAttribute('data-filter', 'all');
   renderApp();
   const card = document.getElementById('safety-scorecard');
-  if (card && typeof card.scrollIntoView === 'function') {
+  if (scroll && card && typeof card.scrollIntoView === 'function') {
     card.scrollIntoView({ block: 'center' });
   }
 }
@@ -1016,6 +1017,55 @@ function renderPlantedErrorControls(isEs) {
         ? 'Tres borradores de ejemplo, cada uno con un error plantado.'
         : 'Three example drafts, each with one planted error.');
   }
+}
+
+function renderJudgeProof(view) {
+  const isEs = view.lang === 'es';
+  const seeded = getPlantedErrorDraft('dose-unit-1000x');
+  judgeDemoActive = judgeDemoActive && plantedErrorId === seeded.id
+    && view.rawClinicalNote === plantedErrorSource(seeded) && draftAuditText === seeded.draftEn;
+  const card = document.getElementById('judge-proof');
+  const details = document.getElementById('judge-proof-details');
+  if (card) card.setAttribute('data-state', judgeDemoActive ? lastSafety.overall : 'idle');
+  if (details) details.hidden = !judgeDemoActive;
+  if (!judgeDemoActive) {
+    setText('judge-proof-summary', isEs
+      ? 'Carga un caso sintetico en ingles con un error de dosis. Reemplaza la nota y el borrador actuales.'
+      : 'Load a synthetic English dose-error case. This replaces the current note and draft.');
+    setText('judge-proof-control', '');
+    setText('judge-proof-evidence', '');
+    setText('judge-proof-limit', '');
+    return;
+  }
+  const scenario = CLINICAL_SCENARIOS.find((item) => item.id === seeded.scenarioId);
+  const controlClaims = verifyGeneratedText(view.rawClinicalNote, scenario.curatedPlainEn);
+  const control = analyzeMedSafety(view.rawClinicalNote, scenario.curatedPlainEn, controlClaims);
+  const label = (safety) => OVERALL_LABELS[safety.overall][isEs ? 'es' : 'en'];
+  setText('judge-proof-summary', isEs
+    ? `Borrador plantado en ingles, ${label(lastSafety)}. Riesgos encontrados ${lastSafety.hazards.length}. Afirmaciones comprobadas ${lastSafety.claimsChecked}.`
+    : `Planted English draft, ${label(lastSafety)}. Hazards found ${lastSafety.hazards.length}. Claims checked ${lastSafety.claimsChecked}.`);
+  setText('judge-proof-control', isEs
+    ? `Control sin cambios, ${label(control)}. Riesgos encontrados ${control.hazards.length}. Afirmaciones comprobadas ${control.claimsChecked}.`
+    : `Unchanged control, ${label(control)}. Hazards found ${control.hazards.length}. Claims checked ${control.claimsChecked}.`);
+  const caught = lastSafety.hazards.find((item) => item.kind === seeded.expectedKind);
+  const sourceSpan = caught && caught.sourceSpans.find((span) => validSpan(view.rawClinicalNote, span));
+  const draftSpan = caught && validSpan(draftAuditText, caught.draftSpan);
+  if (sourceSpan && draftSpan) {
+    const source = view.rawClinicalNote.slice(sourceSpan.start, sourceSpan.end);
+    const draft = draftAuditText.slice(draftSpan.start, draftSpan.end);
+    const factor = caught.factor === null ? ''
+      : isEs ? ` Factor de dosis ${caught.factor}x.` : ` Dose factor ${caught.factor}x.`;
+    setText('judge-proof-evidence', isEs
+      ? `Fuente "${source}" (${sourceSpan.start} a ${sourceSpan.end}); borrador "${draft}".${factor}`
+      : `Source "${source}" (${sourceSpan.start} to ${sourceSpan.end}); draft "${draft}".${factor}`);
+  } else {
+    setText('judge-proof-evidence', isEs
+      ? 'No se devolvio evidencia de cambio de unidad. Revisa el marcador completo.'
+      : 'No dose-unit evidence returned. Inspect the full scorecard.');
+  }
+  setText('judge-proof-limit', isEs
+    ? 'Demostracion sintetica de patrones conocidos, no validacion clinica.'
+    : 'Synthetic demonstration of known patterns, not clinical validation.');
 }
 
 function renderApp() {
@@ -1085,6 +1135,7 @@ function renderApp() {
   lastSafety = analyzeMedSafety(view.rawClinicalNote, auditedText, lastClaimCheck);
   renderSafetyPanel(lastSafety, isEs);
   lastView = view;
+  renderJudgeProof(view);
 
   // Readability telemetry metrics
   setText('metric-grade-before', `Grade ${view.nlpAnalysis.gradeBefore.toFixed(1)}`);
@@ -1424,6 +1475,15 @@ function bindEvents() {
         type: 'SELECT_SCENARIO',
         scenarioId: scenarioBtn.getAttribute('data-scenario-tab')
       });
+      return;
+    }
+
+    const judgeBtn = event.target.closest('#judge-demo-btn');
+    if (judgeBtn) {
+      judgeDemoActive = true;
+      loadPlantedError(getPlantedErrorDraft('dose-unit-1000x'), { scroll: false });
+      const proof = document.getElementById('judge-proof');
+      if (proof && typeof proof.scrollIntoView === 'function') proof.scrollIntoView({ block: 'nearest' });
       return;
     }
 

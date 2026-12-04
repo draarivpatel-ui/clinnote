@@ -355,9 +355,51 @@ code {
   max-width: 19ch;
 }
 
-/* Who the tool serves. It sits beside the title, never under it. */
-.audience-note {
+.judge-demo {
   grid-area: audience;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.judge-demo > button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.judge-proof {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-2);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.judge-proof[data-state="critical"] {
+  border-color: var(--danger);
+}
+
+.judge-proof p {
+  margin: 0;
+}
+
+.judge-proof-details p {
+  margin-top: 6px;
+}
+
+.judge-proof-summary {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.audience-note {
   margin: 0;
   color: var(--ink-2);
   font-size: 0.92rem;

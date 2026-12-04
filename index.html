@@ -71,7 +71,7 @@
   <main id="main-workbench" class="workbench-shell no-print">
     <section class="hero-dossier" aria-labelledby="hero-main-heading">
       <div class="hero-copy-column">
-        <h1 id="hero-main-heading" class="hero-heading">Discharge notes, explained term by term.</h1>
+        <h1 id="hero-main-heading" class="hero-heading">A wrong dose can hide in a discharge summary.</h1>
 
         <div class="hero-telemetry-bar" role="region" aria-label="Readability telemetry metrics">
           <div class="telemetry-cell telemetry-highlight">
@@ -95,7 +95,18 @@
             <strong id="metric-syllable-density" class="telemetry-val tabular-nums">Pending</strong>
           </div>
         </div>
-        <p class="audience-note"><strong>Who this is for.</strong> Patients and family caregivers who go home with a discharge note written for the next clinician, and nurses and pharmacists checking which phrases still need explaining. ClinNote rewrites shorthand such as <code>PO BID q12h PRN</code> into plain English or Spanish and links every explained term to the exact characters it came from.</p>
+        <div class="judge-demo">
+          <p class="audience-note">Patients, caregivers, nurses and pharmacists need explanations they can check against the original note.</p>
+          <button type="button" id="judge-demo-btn" class="action-btn-primary" aria-controls="judge-proof" aria-describedby="judge-proof-summary">Run 30s Judge Demo</button>
+          <div id="judge-proof" class="judge-proof" role="status" aria-live="polite" aria-atomic="true" aria-label="Judge demo proof">
+            <p id="judge-proof-summary" class="judge-proof-summary">Load a synthetic English dose-error case. This replaces the current note and draft.</p>
+            <div id="judge-proof-details" class="judge-proof-details" hidden>
+              <p id="judge-proof-control"></p>
+              <p id="judge-proof-evidence"></p>
+              <p id="judge-proof-limit"></p>
+            </div>
+          </div>
+        </div>
         <p class="metric-method-note">Grades use the English Flesch-Kincaid formula with estimated syllables, including on Spanish text, where they are not validated reading grades. Counts include explained terms kept in parentheses.</p>
       </div>
     </section>

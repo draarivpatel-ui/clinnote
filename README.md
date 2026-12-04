@@ -12,6 +12,8 @@ A discharge note is written for the next clinician, not for the family driving h
 
 ## What it does
 
+Choose **Run 30s Judge Demo** beside the opening problem statement for a short walkthrough. It replaces the current note and draft with the synthetic English dose-error case, runs the existing claim and medication-safety engines, and compares the planted draft with the preset's unchanged English draft. The polite live proof card shows computed verdicts, hazard and claim counts, the dose factor and exact source/draft evidence. Changing the case or editing either text clears that demo proof. The ordinary opening preset stays unchanged. This is an educational demonstration, not clinical validation.
+
 - **Term-by-term explanation with provenance.** A 145-entry bilingual lexicon finds shorthand and medical terms. Every hit becomes a numbered highlight in the source note, and the glossary row for that term lists the exact character range of each occurrence (for example `PO 99 to 101`). Hovering or focusing a highlight lights up its glossary row and the other way round, so a reviewer can check every explanation against the original text in one glance.
 - **Readability telemetry.** Shorthand terms before and after, source and output Flesch-Kincaid grades, signed score change and syllables per word, all measured on the exact paragraph shown.
 - **Planted Error Draft.** One button beside the preset tabs loads an example draft that is a preset's own plain text with one planted error. Three cases ship: a 1000x dose flip (the source orders 75 mcg and the draft writes 75 mg), a dropped negation and ibuprofen added beside a blood thinner. Each turns the scorecard to `CRITICAL` with exactly one hazard row, and clicking that row selects the exact characters in the source that show the error. The preset's own text on the same source shows no hazard.
@@ -126,11 +128,11 @@ Everything runs locally as plain ES modules. The Content-Security-Policy sets `c
 Node 18 or newer, nothing to install.
 
 ```bash
-npm test                 # 554 tests
+npm test                 # engine and DOM regression tests
 npm run eval             # benchmark report, held-out set included
 npm run eval:check       # regression floors and the ten failure probes
 npm run eval:json        # full machine-readable report
-node scripts/browser-audit.mjs   # headless Chromium audit at 1440x900 and 390x844 (62 checks)
+node scripts/browser-audit.mjs   # headless Chromium audit at 1440x900 and 390x844
 python3 -m http.server   # then open http://localhost:8000/
 ```
 
@@ -141,7 +143,7 @@ python3 -m http.server   # then open http://localhost:8000/
 | `js/evaluation.js` | Development corpus, negation and claim corpora, held-out set, baselines, failure probes |
 | `js/app.js` | Page controller (escaped rendering, provenance links, claim-check panel, draft audit, safety scorecard, signed exports, bookmarks, evaluation board) |
 | `scripts/browser-audit.mjs` | Zero-dependency CDP audit: both viewports, console/page errors, external requests, overflow, interactions |
-| `tests/` | 554 tests: engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM, planted error drafts |
+| `tests/` | Engine, DOM smoke, evaluation, evaluation DOM, held-out and provenance, hygiene, claim verification, Wave 2/3 regressions, SHA-256 and signing, CSV guards, medication safety, export audit, bookmarks, Wave 4 DOM, planted error drafts and judge-demo proof |
 | `video/` | Demo walkthrough steps and narration |
 
 ## License

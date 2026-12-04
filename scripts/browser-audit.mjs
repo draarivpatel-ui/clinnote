@@ -264,6 +264,34 @@ async function auditViewport(cdp, origin, vp, label) {
   await new Promise((r) => setTimeout(r, 400));
   check(`${label}: Spanish UI renders`, await cdp.eval(`document.getElementById('safety-scorecard-note').textContent.includes('afirmaciones verificadas')`));
 
+  await cdp.eval(`document.getElementById('judge-demo-btn').click()`);
+  check(`${label}: judge proof matches the real engine`, await cdp.eval(`(async () => {
+    const { CLINICAL_SCENARIOS, verifyGeneratedText } = await import('/js/clinnote-engine.js');
+    const { analyzeMedSafety, getPlantedErrorDraft, plantedErrorSource } = await import('/js/med-safety.js');
+    const seeded = getPlantedErrorDraft('dose-unit-1000x');
+    const source = plantedErrorSource(seeded);
+    const draft = document.getElementById('draft-audit-textarea').value;
+    const safety = analyzeMedSafety(source, draft, verifyGeneratedText(source, draft));
+    const plain = CLINICAL_SCENARIOS.find(s => s.id === seeded.scenarioId).curatedPlainEn;
+    const control = analyzeMedSafety(source, plain, verifyGeneratedText(source, plain));
+    const proof = document.getElementById('judge-proof');
+    return draft === seeded.draftEn && !document.getElementById('judge-proof-details').hidden
+      && proof.getAttribute('aria-live') === 'polite' && proof.getAttribute('data-state') === safety.overall
+      && document.getElementById('judge-proof-summary').textContent.includes('Riesgos encontrados ' + safety.hazards.length + '. Afirmaciones comprobadas ' + safety.claimsChecked)
+      && document.getElementById('judge-proof-control').textContent.includes('Riesgos encontrados ' + control.hazards.length + '. Afirmaciones comprobadas ' + control.claimsChecked)
+      && document.getElementById('judge-proof-evidence').textContent.includes(safety.hazards[0].factor + 'x');
+  })()`, true));
+  check(`${label}: judge proof stays inside the viewport width`, await cdp.eval(`(() => {
+    const r = document.getElementById('judge-proof').getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+  })()`));
+  await cdp.eval(`(() => {
+    const input = document.getElementById('custom-discharge-textarea');
+    input.value = 'Metformin 500 mg PO BID.';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  check(`${label}: custom-source edits clear judge proof`, await cdp.eval(`document.getElementById('judge-proof-details').hidden && document.getElementById('judge-proof-evidence').textContent === ''`));
+
   check(`${label}: zero console errors`, consoleErrs.length === 0, consoleErrs.slice(0, 2).join(' | '));
   check(`${label}: zero uncaught page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
   check(`${label}: zero external network requests`, external.length === 0, external.slice(0, 2).join(' | '));

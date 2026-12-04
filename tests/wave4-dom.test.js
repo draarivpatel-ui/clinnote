@@ -671,6 +671,68 @@ test('W4 DOM 35: a restored link that carries some other draft leaves no seeded 
   }
 });
 
+test('judge demo: explicit button and polite proof leave the opening preset unchanged', () => {
+  assert.match(indexHtml, /<button type="button" id="judge-demo-btn"[^>]*>Run 30s Judge Demo<\/button>/);
+  assert.match(indexHtml, /id="judge-proof"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
+  const { doc, context } = bootApp();
+  assert.equal(vm.runInContext('appState.scenarioId', context), 'pediatric-asthma-er');
+  assert.equal(doc.getElementById('draft-audit-textarea').value, '');
+  assert.equal(doc.getElementById('judge-proof-details').hidden, true);
+});
+
+test('judge demo: proof matches the real draft, control and exact dose evidence', () => {
+  const { doc, context } = bootApp();
+  doc.fire('click', doc.getElementById('judge-demo-btn'));
+  const safety = vm.runInContext('lastSafety', context);
+  const control = vm.runInContext(`(() => {
+    const sc = CLINICAL_SCENARIOS.find(s => s.id === appState.scenarioId);
+    return analyzeMedSafety(sc.rawClinicalNote, sc.curatedPlainEn, verifyGeneratedText(sc.rawClinicalNote, sc.curatedPlainEn));
+  })()`, context);
+  assert.equal(doc.getElementById('judge-proof-details').hidden, false);
+  assert.equal(doc.getElementById('judge-proof').getAttribute('data-state'), safety.overall);
+  assert.ok(doc.getElementById('judge-proof-summary').textContent.includes(`Hazards found ${safety.hazards.length}. Claims checked ${safety.claimsChecked}.`));
+  assert.ok(doc.getElementById('judge-proof-control').textContent.includes(`Hazards found ${control.hazards.length}. Claims checked ${control.claimsChecked}.`));
+  assert.match(doc.getElementById('judge-proof-evidence').textContent, /Levothyroxine 75 mcg/);
+  assert.match(doc.getElementById('judge-proof-evidence').textContent, /Levothyroxine 75 mg/);
+  assert.ok(doc.getElementById('judge-proof-evidence').textContent.includes(`${safety.hazards[0].factor}x`));
+  assert.match(doc.getElementById('judge-proof-limit').textContent, /not clinical validation/);
+  doc.fire('click', doc.getElementById('judge-demo-btn'));
+  assert.equal(doc.getElementById('judge-proof-details').hidden, false, 'replay keeps the proof active');
+});
+
+test('judge demo: a changed engine fixture changes the displayed dose factor', () => {
+  const { doc, context } = bootApp();
+  vm.runInContext(`getPlantedErrorDraft('dose-unit-1000x').draftEn = getPlantedErrorDraft('dose-unit-1000x').draftEn.replace('75 mg', '7.5 mg')`, context);
+  doc.fire('click', doc.getElementById('judge-demo-btn'));
+  assert.match(doc.getElementById('judge-proof-evidence').textContent, /100x/);
+  assert.doesNotMatch(doc.getElementById('judge-proof-evidence').textContent, /1000x/);
+});
+
+test('judge demo: source, draft, preset and planted-case changes clear stale proof', () => {
+  for (const change of [
+    doc => setCustom(doc, 'Metformin 500 mg PO BID.'),
+    doc => setDraft(doc, ''),
+    doc => doc.fire('click', doc.querySelector('[data-scenario-tab="t2d-renal-titration"]')),
+    doc => doc.fire('click', plantedChip(doc, 'dropped-negation'))
+  ]) {
+    const { doc } = bootApp();
+    doc.fire('click', doc.getElementById('judge-demo-btn'));
+    change(doc);
+    assert.equal(doc.getElementById('judge-proof-details').hidden, true);
+    assert.equal(doc.getElementById('judge-proof').getAttribute('data-state'), 'idle');
+    assert.equal(doc.getElementById('judge-proof-evidence').textContent, '');
+  }
+});
+
+test('judge demo: Spanish labels retain the explicitly English synthetic draft', () => {
+  const { doc, context } = bootApp();
+  doc.fire('click', doc.querySelector('[data-lang-btn="es"]'));
+  doc.fire('click', doc.getElementById('judge-demo-btn'));
+  assert.match(doc.getElementById('judge-proof-summary').textContent, /Borrador plantado en ingles/);
+  assert.match(doc.getElementById('judge-proof-control').textContent, /CON RESPALDO/);
+  assert.equal(doc.getElementById('draft-audit-textarea').value, seededOf(context, 'dose-unit-1000x').draftEn);
+});
+
 test('W4 DOM 36: the signed export audits the seeded draft that is on screen', () => {
   const { doc, context } = bootApp();
   const seeded = seededOf(context, 'ibuprofen-blood-thinner');
